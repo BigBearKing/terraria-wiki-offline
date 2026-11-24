@@ -18,6 +18,7 @@
 		<TargetFrameworks Condition="'$(TerrariaLocalFramework)' != ''">$(TerrariaLocalFramework)</TargetFrameworks>
 		<TargetFrameworks Condition="'$(TerrariaLocalFramework)' == '' and $([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net11.0-windows10.0.19041.0</TargetFrameworks>
 		<SupportedCultures>zh-CN;en-US</SupportedCultures>
+		<SatelliteResourceLanguages>en-US;zh-CN;zh-TW</SatelliteResourceLanguages>
 		<NeutralLanguage>en-US</NeutralLanguage>
 		<!-- Note for MacCatalyst:
             The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
@@ -123,6 +124,7 @@
 		<!-- ReadyToRun 与 NativeAOT 互斥：WindowsAppSDK / WinUI 会默认把
 		     PublishReadyToRun 设为 true，导致 AOT 静默退化为自包含 JIT 包。 -->
 		<PublishReadyToRun>false</PublishReadyToRun>
+		<CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
 	</PropertyGroup>
 
 	<!-- ★★ 打开反射式 JSON 序列化（AOT 下 BlazorWebView 的硬需求）
@@ -200,14 +202,14 @@
 		<Content Include="..\licenses\WebView2-NOTICE.txt" Link="licenses\WebView2-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />
 
 		<!-- App Icon -->
-		<MauiIcon Condition="!$(TargetFramework.Contains('-android')) AND !$(TargetFramework.Contains('-ios'))" Include="Resources\AppIcon\appicon.png" Color="#FFFFFF" />
+		<MauiIcon Condition="!$(TargetFramework.Contains('-android')) AND !$(TargetFramework.Contains('-ios')) AND !$(TargetFramework.Contains('-windows'))" Include="Resources\AppIcon\appicon.png" Color="#FFFFFF" />
 
 		<MauiIcon Condition="$(TargetFramework.Contains('-android'))" Include="Resources\AppIcon\appicon.png" Color="#FFFFFF" ForegroundScale="0.57" />
 
 		<MauiIcon Condition="$(TargetFramework.Contains('-ios'))" Include="Resources\AppIcon\appicon.png" Color="#FFFFFF" ForegroundScale="0.9" />
 		
 		<!-- Splash Screen -->
-		<MauiSplashScreen Include="Resources\AppIcon\appicon.png" Color="#5a433a" BaseSize="128,128" />
+		<MauiSplashScreen Condition="!$(TargetFramework.Contains('-windows'))" Include="Resources\AppIcon\appicon.png" Color="#5a433a" BaseSize="128,128" />
 
 		<!-- 悬浮图标窗用的图标：Win32 侧按路径直接读取，随输出复制到 Utils 目录 -->
 		<Content Include="Resources\AppIcon\appicon.png" Link="Utils\appicon.png" CopyToOutputDirectory="PreserveNewest" />
@@ -246,9 +248,29 @@
 		<PackageReference Include="Microsoft.Maui.Controls" Version="11.0.0" />
 		<PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.0" />
 		<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" Condition="$(TargetFramework.Contains('-windows'))" />
+		<!-- 跳过未使用的 Windows App SDK 模块化子包（AI / ML / Search / Widgets），从源头避免复制对应原生 DLL、workloads*.json 与无效 WinRT 清单注册 -->
+		<PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.5.5" ExcludeAssets="all" Condition="$(TargetFramework.Contains('-windows'))" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.1.94" ExcludeAssets="all" Condition="$(TargetFramework.Contains('-windows'))" />
+		<PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.1.74" ExcludeAssets="all" Condition="$(TargetFramework.Contains('-windows'))" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.Search" Version="2.5.5" ExcludeAssets="all" Condition="$(TargetFramework.Contains('-windows'))" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.0.5" ExcludeAssets="all" Condition="$(TargetFramework.Contains('-windows'))" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
 		<PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
 
 	</ItemGroup>
+
+	<!-- 过滤 Windows App SDK 自带的非目标语言 .mui 资源目录，仅保留 en-us / zh-CN / zh-TW -->
+	<Target Name="_FilterWindowsAppSDKMuiLanguages"
+	        AfterTargets="ComputeFilesToPublish"
+	        Condition="$(TargetFramework.Contains('-windows'))">
+		<ItemGroup>
+			<_UnwantedWinAppSdkMui Include="@(ResolvedFileToPublish)"
+			                       Condition="'%(ResolvedFileToPublish.Extension)' == '.mui'
+			                                  and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('en-us\', System.StringComparison.OrdinalIgnoreCase))
+			                                  and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('zh-CN\', System.StringComparison.OrdinalIgnoreCase))
+			                                  and !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('zh-TW\', System.StringComparison.OrdinalIgnoreCase))" />
+			<ResolvedFileToPublish Remove="@(_UnwantedWinAppSdkMui)" />
+		</ItemGroup>
+	</Target>
 
 </Project>
