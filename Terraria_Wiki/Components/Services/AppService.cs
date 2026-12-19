@@ -162,6 +162,7 @@ namespace Terraria_Wiki.Services
         {
             IframeBridge.StructuredActions["PageRedirectAsync"] = async title => await PageRedirectAsync(title);
             IframeBridge.Actions["SyncCurrentWikiPage"] = SyncCurrentWikiPageAsync;
+            IframeBridge.Actions["NotifyPageActivated"] = NotifyPageActivatedAsync;
             IframeBridge.Actions["GetRedirectedTitleAndAnchorAsync"] = GetRedirectedTitleAndAnchorAsync;
             IframeBridge.Actions["SaveToTabHistory"] = SaveToTabHistoryAsync;
             IframeBridge.Actions["WikiBackAsync"] = WikiBackActionAsync;
@@ -187,6 +188,121 @@ namespace Terraria_Wiki.Services
                 tab.CurrentPage = new PageViewInfo { Title = title, Position = 0 };
 
             return Task.FromResult<string>(null);
+        }
+
+        /// <summary>
+        /// iframe 命中 Keep-Alive 池时异步通知 C# 同步当前页状态、写入历史，并返回所有已打开标签页的标题列表供池淘汰策略保护。
+        /// </summary>
+        private Task<string> NotifyPageActivatedAsync(string title)
+        {
+            if (!string.IsNullOrEmpty(title))
+            {
+                App.AppStateManager.CurrentWikiPage = title;
+
+                var tab = App.AppStateManager.GetActiveTab();
+                if (tab != null)
+                    tab.CurrentPage = new PageViewInfo { Title = title, Position = 0 };
+
+                if (title != App.AppStateManager.ActiveWikiBook?.DefaultPageTitle)
+                    Task.Run(async () => await SaveToHistoryAsync(title));
+            }
+
+            return Task.FromResult(BuildPinnedTitlesJson());
+        }
+
+        internal static List<string> GetPinnedTabTitles()
+        {
+            var result = new List<string>();
+            var tabs = App.AppStateManager?.Tabs;
+            if (tabs == null) return result;
+            foreach (var tab in tabs)
+            {
+                var t = tab.CurrentPage?.Title;
+                if (!string.IsNullOrWhiteSpace(t) && !result.Contains(t, StringComparer.Ordinal))
+                    result.Add(t);
+            }
+            return result;
+        }
+
+        private static string BuildPinnedTitlesJson()
+        {
+            var pinned = GetPinnedTabTitles();
+            var sb = new System.Text.StringBuilder("[");
+            for (int i = 0; i < pinned.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append('"');
+                sb.Append(System.Text.Json.JsonEncodedText.Encode(pinned[i]).Value);
+                sb.Append('"');
+            }
+            sb.Append(']');
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 虚拟主机 /_page/&lt;title&gt; 直传端点：单次请求完成「查重定向 + 拆锚点 + 读正文 + 同步状态」，
+        /// 响应格式为「首行短 JSON 元数据 + \n + 原始未转义 UTF-8 HTML」，彻底绕开 Blazor IPC 与 JSON 大字符串转义。
+        /// </summary>
+        internal static async Task<byte[]?> ServeVirtualHostPageAsync(string rawInput)
+        {
+            if (string.IsNullOrWhiteSpace(rawInput))
+                return null;
+
+            string input = rawInput;
+            if (input.IndexOf('#') == -1 && await App.ContentDb.ItemExistsAsync<WikiRedirect>(input))
+            {
+                var redirect = await App.ContentDb.GetItemAsync<WikiRedirect>(input);
+                if (redirect != null && !string.IsNullOrEmpty(redirect.ToTarget))
+                    input = redirect.ToTarget;
+            }
+
+            var parts = input.Split('#', 2);
+            var targetTitle = parts[0];
+            var anchor = parts.Length > 1 ? parts[1] : null;
+
+            var cacheKey = GetPageCacheKey(targetTitle);
+            var page = await GetCachedPageAsync(targetTitle, cacheKey);
+            if (page == null)
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                    App.AppStateManager.TriggerAlert(
+                        App.Localization!.Get("Common.Notice"),
+                        App.Localization!.Get("AppService.PageNotFound")));
+                return null;
+            }
+
+            var lastModified = page.LastModified.ToString(App.Localization!.Get("AppService.DateFormat"));
+            App.AppStateManager.CurrentWikiPage = page.Title;
+
+            var activeTab = App.AppStateManager.GetActiveTab();
+            if (activeTab != null)
+                activeTab.CurrentPage = new PageViewInfo { Title = page.Title, Position = 0 };
+
+            if (page.Title != App.AppStateManager.ActiveWikiBook?.DefaultPageTitle)
+                Task.Run(async () => await SaveToHistoryAsync(page.Title));
+
+            var sb = new System.Text.StringBuilder((page.Content?.Length ?? 0) + 256);
+            sb.Append("{\"title\":\"");
+            sb.Append(System.Text.Json.JsonEncodedText.Encode(page.Title).Value);
+            sb.Append("\",\"anchor\":");
+            if (anchor is null)
+            {
+                sb.Append("null");
+            }
+            else
+            {
+                sb.Append('"');
+                sb.Append(System.Text.Json.JsonEncodedText.Encode(anchor).Value);
+                sb.Append('"');
+            }
+            sb.Append(",\"lastModified\":\"");
+            sb.Append(System.Text.Json.JsonEncodedText.Encode(lastModified).Value);
+            sb.Append("\",\"pinnedTitles\":");
+            sb.Append(BuildPinnedTitlesJson());
+            sb.Append("}\n");
+            sb.Append(page.Content ?? string.Empty);
+
+            return System.Text.Encoding.UTF8.GetBytes(sb.ToString());
         }
 
         private async Task<WikiPageStringTime?> PageRedirectAsync(string title)
@@ -253,31 +369,46 @@ namespace Terraria_Wiki.Services
             new(@"<img(?![^>]*\bloading\s*=)", System.Text.RegularExpressions.RegexOptions.IgnoreCase
                                                | System.Text.RegularExpressions.RegexOptions.Compiled);
 
+        private static readonly System.Text.RegularExpressions.Regex AsyncDecodeImgRegex =
+            new(@"<img(?![^>]*\bdecoding\s*=)", System.Text.RegularExpressions.RegexOptions.IgnoreCase
+                                                | System.Text.RegularExpressions.RegexOptions.Compiled);
+
         /// <summary>
-        /// 给页面里的 &lt;img&gt; 补上 <c>loading="lazy"</c>。
+        /// 给页面里的 &lt;img&gt; 补上 <c>loading="lazy"</c> 和 <c>decoding="async"</c>。
         ///
         /// ★ 为什么需要：爬虫在 <c>DataService.ProcessImages</c> 里把 loading 属性一并删掉了
         ///   （与 data-file-width / srcset 一起清），所以库里存的 HTML **一张懒加载图都没有**。
         ///   泰拉中文"盔甲"页有 1134 个 &lt;img&gt;、灾厄 "2.1.0" 页有 3790 个，全部一次性解码 ——
         ///   安卓上渲染进程会因内存不足被系统回收，而 Chromium 在"没人接管 onRenderProcessGone"
         ///   时会**连带杀掉整个应用**，表现就是"切到某页卡一下然后闪退"。
-        ///   加 lazy 之后只有进入视口附近的图片才解码，重页面的渲染内存大幅下降。
+        ///   加 lazy + async 解码后，只有进入视口附近的图片才加载，且图片解码不阻塞主线程首帧。
         ///
         /// 放在这里（页面交给 iframe 之前）而不是只改爬虫，因为：
         ///   ① 对**已经下载好的旧数据**立即生效，用户不用重新下几百 MB；
         ///   ② 只在一页第一次加载时做一次（结果留在 _pageCache 里），不是每次渲染都算。
-        /// 已经有 loading 的标签不会重复添加。
+        /// 已经有 loading / decoding 的标签不会重复添加。
         /// </summary>
         private static string AddLazyLoading(string? html)
         {
             if (string.IsNullOrEmpty(html))
                 return html ?? string.Empty;
 
-            // 绝大多数页面一个 loading 都没有 —— 走 Replace 快路径，避免整页跑正则。
-            if (html.IndexOf("loading=", StringComparison.OrdinalIgnoreCase) < 0)
-                return html.Replace("<img ", "<img loading=\"lazy\" ", StringComparison.OrdinalIgnoreCase);
+            bool hasLoading = html.IndexOf("loading=", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool hasDecoding = html.IndexOf("decoding=", StringComparison.OrdinalIgnoreCase) >= 0;
 
-            return LazyImgRegex.Replace(html, "<img loading=\"lazy\"");
+            // 绝大多数页面两者都没有 —— 走单次 Replace 快路径，避免整页跑正则。
+            if (!hasLoading && !hasDecoding)
+                return html.Replace("<img ", "<img loading=\"lazy\" decoding=\"async\" ", StringComparison.OrdinalIgnoreCase);
+
+            var result = hasLoading
+                ? LazyImgRegex.Replace(html, "<img loading=\"lazy\"")
+                : html.Replace("<img ", "<img loading=\"lazy\" ", StringComparison.OrdinalIgnoreCase);
+
+            result = hasDecoding
+                ? AsyncDecodeImgRegex.Replace(result, "<img decoding=\"async\"")
+                : result.Replace("<img ", "<img decoding=\"async\" ", StringComparison.OrdinalIgnoreCase);
+
+            return result;
         }
 
         private static async Task<WikiPage?> LoadPageAsync(string title)

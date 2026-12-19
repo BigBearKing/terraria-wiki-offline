@@ -102,6 +102,17 @@ namespace Terraria_Wiki.Services
         /// </summary>
         public async Task<WikiContentResponse?> GetAsync(string path)
         {
+            // /_page/<encodedTitle> 是动态词条直传端点：自带 AppService._pageCache 缓存，
+            // 且每次访问需要同步当前页状态/历史，不能走静态资源缓存。
+            if (path.StartsWith("/_page/", StringComparison.OrdinalIgnoreCase))
+            {
+                var rawTitle = Uri.UnescapeDataString(path.Substring("/_page/".Length));
+                var body = await AppService.ServeVirtualHostPageAsync(rawTitle);
+                if (body is null)
+                    return null;
+                return new WikiContentResponse(body, "text/plain; charset=utf-8", $"\"page:{body.Length:x}\"", "no-store");
+            }
+
             // 内存缓存：key 里带上当前 wiki，切换 wiki 后自然不命中，不会串数据。
             var cacheKey = (App.AppStateManager?.ActiveWikiBook?.DataFolder ?? "default") + "\n" + path;
             if (Cache.TryGetValue(cacheKey, out var cached))
@@ -283,12 +294,12 @@ namespace Terraria_Wiki.Services
             // ★ 改动 iframe-bridge.js（页内搜索等逻辑在里面）时把这里 +1。
             // 该脚本以前按 immutable 缓存一年，URL 不变的话旧脚本会一直生效，
             // 新方法在 iframe 里根本不存在；加上 v= 让新版本强制换 URL。
-            const string bridgeVersion = "3";
+            const string bridgeVersion = "4";
 
             // ★ 同上，改动 wiki-app-common.js（公共注入样式、右键菜单、缩放等）时把这里 +1。
             // 它同样在 /_common/ 下、按 immutable 缓存一年，不加 v= 的话真机上跑的还是旧脚本
             // （比如"关掉 iOS 文本自动放大"那段注入样式根本不会生效）。
-            const string commonVersion = "2";
+            const string commonVersion = "3";
 
             content = content.Replace("src=\"/_common/iframe-bridge.js\"", $"src=\"/_common/iframe-bridge.js?book={version}&v={bridgeVersion}\"")
                 .Replace("src=\"/_common/wiki-app-common.js\"", $"src=\"/_common/wiki-app-common.js?book={version}&v={commonVersion}\"")

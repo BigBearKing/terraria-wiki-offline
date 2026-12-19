@@ -163,10 +163,9 @@
             return null;
         });
 
-        // 返回首页并滚到顶部
+        // 返回首页并滚到顶部（优先命中 Keep-Alive 池秒开）
         window.iframeBridge.registerHandler("BackHome", async () => {
-            await redirect(config.homePage, config);
-            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            await backToPage(config.homePage, 0, config);
             return null;
         });
 
@@ -182,10 +181,10 @@
             return null;
         });
 
-        // 清空页面正文（例如 C# 侧销毁页面时调用）
+        // 清空页面正文与 Keep-Alive 池（例如刷新或切换 Wiki 时调用）
         window.iframeBridge.registerHandler("ClearPage", () => {
             beginNavigation();
-            document.getElementById("mw-content-text").innerHTML = "";
+            clearPagePool();
             return null;
         });
     }
@@ -256,94 +255,280 @@
         });
     }
 
-    /**
-     * 跳转到指定词条：先向 C# 查询重定向后的真实标题与锚点，再渲染页面，
-     * 最后把当前页（标题 + 滚动位置）存入 C# 侧的临时历史记录。
-     * @param {string} title 目标词条标题
-     * @param {object} config 配置对象
-     * @param {number} [navigationId] 导航版本号，默认开始一次新导航
-     */
-    async function gotoPage(title, config, navigationId = beginNavigation()) {
-        // 记录当前页的标题与滚动位置，供后续返回使用
-        const args = {
-            title: window.pageTitle,
-            position: window.pageYOffset
-        };
-        // 向 C# 查询：标题可能被重定向（如别名 -> 正式名），还可能带 #锚点
-        const titleWithAnchor = JSON.parse(await callCSharpAsync("GetRedirectedTitleAndAnchorAsync", title));
-        if (!isCurrentNavigation(navigationId)) return;
+    // ============================================================
+    // 10 页智能 Keep-Alive 池 + 虚拟主机 /_page 直传
+    // - 同一规范词条只保留 1 个 DOM 实体（不同标签/历史共用同一实体，按位置跳转）
+    // - 上限 10 页：所有已打开标签的当前页受保护不被淘汰，剩余槽位按 LRU 缓存历史/前进页
+    // ============================================================
+    const MAX_KEEP_ALIVE_PAGES = 10;
+    const pagePool = new Map();
+    let activePoolEntry = null;
+    let poolClock = 0;
+    let pinnedTabTitles = new Set();
 
-        // 渲染重定向后的页面；若返回 null 说明导航已失效则中止
-        if (await redirect(titleWithAnchor.title, config, navigationId) == null || !isCurrentNavigation(navigationId)) return;
-        // 跳到页面顶部
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-        // 若带锚点，则平滑滚动到对应元素
-        if (titleWithAnchor.anchor) {
-            const element = document.getElementById(titleWithAnchor.anchor);
-            if (element) {
-                element.scrollIntoView({ behavior: "smooth" });
+    function updatePinnedTitles(list) {
+        if (Array.isArray(list)) {
+            pinnedTabTitles = new Set(list.filter(Boolean));
+        }
+    }
+
+    function clearPagePool() {
+        cleanupWideTableHandlers();
+        pagePool.clear();
+        activePoolEntry = null;
+        const container = document.getElementById("mw-content-text");
+        if (container) container.innerHTML = "";
+    }
+
+    function evictPoolIfNeeded(protectedTitle) {
+        while (pagePool.size > MAX_KEEP_ALIVE_PAGES) {
+            let victimKey = null;
+            let victimTime = Infinity;
+
+            // 优先淘汰「不在任何打开标签的当前页」中最久未使用的历史页
+            for (const [key, entry] of pagePool.entries()) {
+                if (key === protectedTitle || pinnedTabTitles.has(key)) continue;
+                if (entry.lastUsedAt < victimTime) {
+                    victimTime = entry.lastUsedAt;
+                    victimKey = key;
+                }
+            }
+
+            // 极端兜底：如果全部都在保护列表中，淘汰除当前页外最久未使用的
+            if (victimKey === null) {
+                for (const [key, entry] of pagePool.entries()) {
+                    if (key === protectedTitle) continue;
+                    if (entry.lastUsedAt < victimTime) {
+                        victimTime = entry.lastUsedAt;
+                        victimKey = key;
+                    }
+                }
+            }
+
+            if (victimKey === null) break;
+            const victim = pagePool.get(victimKey);
+            pagePool.delete(victimKey);
+            if (victim && victim.el && victim.el.parentNode) {
+                victim.el.remove();
             }
         }
-
-        // 导航仍有效时，把上一页信息存入临时历史
-        if (isCurrentNavigation(navigationId)) {
-            await callCSharpAsync("SaveToTabHistory", JSON.stringify(args));
-        }
     }
 
-    /**
-     * 返回到历史记录中的某一页：渲染该页并恢复其滚动位置。
-     * @param {string} title 目标词条标题
-     * @param {number} position 需要恢复的滚动位置（像素）
-     * @param {object} config 配置对象
-     * @param {number} [navigationId] 导航版本号
-     */
-    async function backToPage(title, position, config, navigationId = beginNavigation()) {
-        if (await redirect(title, config, navigationId) == null || !isCurrentNavigation(navigationId)) return;
-        // 恢复滚动位置（瞬时滚动，不带动画）
-        window.scrollTo({ top: position, left: 0, behavior: 'instant' });
-    }
-
-    /**
-     * 核心渲染函数：向 C# 请求词条内容，并将其填入页面 DOM。
-     * @param {string} title 目标词条标题
-     * @param {object} config 配置对象
-     * @param {number} [navigationId] 导航版本号
-     * @returns {Promise<boolean|null>} 渲染成功返回 true；导航已失效返回 null
-     */
-    async function redirect(title, config, navigationId = beginNavigation()) {
-        // 请求 C# 渲染词条 HTML，返回 { title, content, lastModified }
-        const result = await callCSharpAsync("PageRedirectAsync", title);
-        if (result == null || !isCurrentNavigation(navigationId)) return null;
-
-        // 更新页面标题、正文内容与最后修改时间
-        window.pageTitle = result.title;
-        document.getElementById(config.headingId).textContent = result.title;
-        document.getElementById("mw-content-text").innerHTML = result.content;
-        lastModifiedValue = result.lastModified;
+    function applyPageChrome(title, lastModified, config) {
+        window.pageTitle = title;
+        document.getElementById(config.headingId).textContent = title;
+        lastModifiedValue = lastModified;
         document.getElementById("footer-info-lastmod").textContent =
-            (config.lastModifiedPrefix || t('Web.LastEdited', 'This page was last edited on ')) + result.lastModified;
+            (config.lastModifiedPrefix || t('Web.LastEdited', 'This page was last edited on ')) + lastModified;
 
-        // 首页特殊处理：通过 body 上的类名控制首页样式
         const isHomePage = title === config.homePage;
         if (config.homePageClass) {
             document.body.classList.toggle(config.homePageClass, isHomePage);
         }
 
-        // 首页时隐藏页面标题栏
         const homeHeading = document.getElementById(config.homeHeadingId || config.headingId);
         if (isHomePage) {
             homeHeading.setAttribute("style", "display:none");
         } else {
             homeHeading.removeAttribute("style");
         }
+    }
 
-        // 调用配置中的刷新回调（例如重新运行页面脚本、刷新锚点等）
-        config.refresh();
-        // 启用正文里的可折叠元素（必须在 refresh 之后，此时 DOM 结构已稳定）
+    function activatePoolEntry(entry, config) {
+        if (activePoolEntry && activePoolEntry !== entry) {
+            activePoolEntry.el.classList.add('wiki-slot-hidden');
+        }
+        entry.el.classList.remove('wiki-slot-hidden');
+        entry.lastUsedAt = ++poolClock;
+        activePoolEntry = entry;
+        applyPageChrome(entry.title, entry.lastModified, config);
+    }
+
+    function notifyPageActivatedBackground(title) {
+        callCSharpAsync("NotifyPageActivated", title)
+            .then(json => {
+                if (!json) return;
+                try { updatePinnedTitles(JSON.parse(json)); } catch (e) { /* 忽略 */ }
+            })
+            .catch(() => { /* 忽略 */ });
+    }
+
+    async function fetchPageDirect(rawTitle) {
+        const response = await fetch(`/_page/${encodeURIComponent(rawTitle)}`, { cache: 'no-store' });
+        if (!response.ok) return null;
+        const text = await response.text();
+        const nl = text.indexOf('\n');
+        if (nl < 0) return null;
+        const meta = JSON.parse(text.slice(0, nl));
+        const content = text.slice(nl + 1);
+        return {
+            title: meta.title,
+            anchor: meta.anchor || null,
+            lastModified: meta.lastModified || '',
+            pinnedTitles: meta.pinnedTitles || [],
+            content
+        };
+    }
+
+    /**
+     * 跳转到指定词条：优先命中 10 页 Keep-Alive 池秒开，未命中则走虚拟主机 /_page 单次直传。
+     */
+    async function gotoPage(title, config, navigationId = beginNavigation()) {
+        const navStart = performance.now();
+        const args = {
+            title: window.pageTitle,
+            position: window.pageYOffset
+        };
+
+        const hashIndex = title.indexOf('#');
+        const baseTitle = hashIndex >= 0 ? title.slice(0, hashIndex) : title;
+        const rawAnchor = hashIndex >= 0 ? title.slice(hashIndex + 1) : null;
+
+        // 快路径：直接命中 Keep-Alive 池（同一页面只保留 1 个实体，0ms 切换）
+        const cachedEntry = pagePool.get(baseTitle);
+        if (cachedEntry) {
+            activatePoolEntry(cachedEntry, config);
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            if (rawAnchor) {
+                const element = document.getElementById(rawAnchor);
+                if (element) element.scrollIntoView({ behavior: "smooth" });
+            }
+            window.parent.postMessage({ type: "event", method: "IframePageReady", data: null }, '*');
+            notifyPageActivatedBackground(cachedEntry.title);
+
+            requestAnimationFrame(() => {
+                if (!isCurrentNavigation(navigationId)) return;
+                const totalMs = performance.now() - navStart;
+                console.log(`[WikiPerf] ${cachedEntry.title} [池命中 ${pagePool.size}/${MAX_KEEP_ALIVE_PAGES}] | 总耗时: ${totalMs.toFixed(1)}ms`);
+            });
+
+            if (isCurrentNavigation(navigationId)) {
+                callCSharpAsync("SaveToTabHistory", JSON.stringify(args));
+            }
+            return;
+        }
+
+        // 未命中池：单次 /_page 直传完成「查重定向 + 拆锚点 + 取正文」
+        const loaded = await redirect(title, config, navigationId, navStart);
+        if (loaded == null || !isCurrentNavigation(navigationId)) return;
+
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        const targetAnchor = loaded.anchor || rawAnchor;
+        if (targetAnchor) {
+            const element = document.getElementById(targetAnchor);
+            if (element) {
+                element.scrollIntoView({ behavior: "smooth" });
+            }
+        }
+
+        if (isCurrentNavigation(navigationId)) {
+            callCSharpAsync("SaveToTabHistory", JSON.stringify(args));
+        }
+    }
+
+    /**
+     * 返回历史中的某一页或切换标签：命中 Keep-Alive 池直接显隐并精准恢复滚动位置。
+     */
+    async function backToPage(title, position, config, navigationId = beginNavigation()) {
+        const navStart = performance.now();
+        const cachedEntry = pagePool.get(title);
+        if (cachedEntry) {
+            activatePoolEntry(cachedEntry, config);
+            window.scrollTo({ top: position || 0, left: 0, behavior: 'instant' });
+            window.parent.postMessage({ type: "event", method: "IframePageReady", data: null }, '*');
+            notifyPageActivatedBackground(cachedEntry.title);
+
+            requestAnimationFrame(() => {
+                if (!isCurrentNavigation(navigationId)) return;
+                const totalMs = performance.now() - navStart;
+                console.log(`[WikiPerf] ${cachedEntry.title} [池命中 ${pagePool.size}/${MAX_KEEP_ALIVE_PAGES}] | 总耗时: ${totalMs.toFixed(1)}ms`);
+            });
+            return;
+        }
+
+        const loaded = await redirect(title, config, navigationId, navStart);
+        if (loaded == null || !isCurrentNavigation(navigationId)) return;
+
+        // 兜底：若该页已被淘汰出 10 页池且需要恢复非零滚动位置，临时放开 content-visibility 一帧以算准真实高度
+        if (position > 0) {
+            document.documentElement.classList.add('wiki-find-measuring');
+            window.scrollTo({ top: position, left: 0, behavior: 'instant' });
+            requestAnimationFrame(() => {
+                document.documentElement.classList.remove('wiki-find-measuring');
+            });
+        } else {
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        }
+    }
+
+    /**
+     * 核心渲染函数：走虚拟主机 /_page 直传取正文，并挂载到 Keep-Alive 池槽位中。
+     */
+    async function redirect(title, config, navigationId = beginNavigation(), navStart = performance.now()) {
+        const tFetchStart = performance.now();
+        const result = await fetchPageDirect(title);
+        if (result == null || !isCurrentNavigation(navigationId)) return null;
+        const tAfterFetch = performance.now();
+
+        updatePinnedTitles(result.pinnedTitles);
+
+        // 去重：若重定向后的规范标题已经在池中，直接复用已有 DOM 实体，不重复创建
+        const existingEntry = pagePool.get(result.title);
+        if (existingEntry) {
+            activatePoolEntry(existingEntry, config);
+            window.parent.postMessage({ type: "event", method: "IframePageReady", data: null }, '*');
+            requestAnimationFrame(() => {
+                if (!isCurrentNavigation(navigationId)) return;
+                const totalMs = performance.now() - navStart;
+                console.log(`[WikiPerf] ${existingEntry.title} [重定向池命中 ${pagePool.size}/${MAX_KEEP_ALIVE_PAGES}] | 总耗时: ${totalMs.toFixed(1)}ms (fetch: ${(tAfterFetch - tFetchStart).toFixed(1)}ms)`);
+            });
+            return result;
+        }
+
+        const container = document.getElementById("mw-content-text");
+        const slotEl = document.createElement("div");
+        slotEl.className = "wiki-page-slot";
+        slotEl.dataset.wikiPage = result.title;
+        slotEl.innerHTML = result.content;
+        const tAfterInnerHtml = performance.now();
+
+        const entry = {
+            title: result.title,
+            el: slotEl,
+            lastModified: result.lastModified,
+            lastUsedAt: ++poolClock
+        };
+        pagePool.set(result.title, entry);
+        container.appendChild(slotEl);
+        activatePoolEntry(entry, config);
+
+        // 先初始化可折叠元素，再执行页面刷新脚本
         initCollapsibles();
+        const tAfterCollapse = performance.now();
+        config.refresh();
+        const tAfterRefresh = performance.now();
+
+        evictPoolIfNeeded(result.title);
         window.parent.postMessage({ type: "event", method: "IframePageReady", data: null }, '*');
-        return true;
+
+        const fetchMs = tAfterFetch - tFetchStart;
+        const innerHtmlMs = tAfterInnerHtml - tAfterFetch;
+        const collapseMs = tAfterCollapse - tAfterInnerHtml;
+        const refreshMs = tAfterRefresh - tAfterCollapse;
+        const sizeKb = ((result.content?.length || 0) / 1024).toFixed(1);
+        const pageLabel = result.title;
+        requestAnimationFrame(() => {
+            if (!isCurrentNavigation(navigationId)) return;
+            const tPaint = performance.now();
+            const paintMs = tPaint - tAfterRefresh;
+            const totalMs = tPaint - navStart;
+            console.log(
+                `[WikiPerf] ${pageLabel} (${sizeKb} KB) [池 ${pagePool.size}/${MAX_KEEP_ALIVE_PAGES}] | 总耗时: ${totalMs.toFixed(1)}ms ` +
+                `(fetch直传: ${fetchMs.toFixed(1)}ms, innerHTML: ${innerHtmlMs.toFixed(1)}ms, ` +
+                `折叠: ${collapseMs.toFixed(1)}ms, 刷新: ${refreshMs.toFixed(1)}ms, 首帧绘制: ${paintMs.toFixed(1)}ms)`
+            );
+        });
+        return result;
     }
 
     /**
@@ -453,6 +638,42 @@
 
             .mclist {
                 overflow-y: hidden;
+            }
+
+            .wiki-slot-hidden {
+                display: none !important;
+            }
+
+            /* 窄屏（≤720px）取消右侧浮动盒子挤压文字（原 8 份 app.js 的 fixMobileFloating JS 逻辑改由纯 CSS 处理） */
+            @media (max-width: 720px) {
+                .mw-parser-output .infobox,
+                .mw-parser-output .tright,
+                .mw-parser-output .floatright,
+                .mw-parser-output figure[class*="float-right"] {
+                    float: none !important;
+                    margin-left: 0 !important;
+                    width: fit-content;
+                }
+            }
+
+            /* 跳过视口外顶层块级内容（含 div/table/ul/ol/section）的样式计算、布局与绘制，
+               排除浮动元素（infobox/tright/floatright/thumb 等）以免影响文字环绕。 */
+            .mw-parser-output > div:not(.infobox):not(.tright):not(.floatright):not(.tleft):not(.floatleft):not(.thumb):not(.toc),
+            .mw-parser-output > table:not(.infobox),
+            .mw-parser-output > ul,
+            .mw-parser-output > ol,
+            .mw-parser-output > section {
+                content-visibility: auto;
+                contain-intrinsic-size: auto 240px;
+            }
+
+            /* 页内查找收集文本 / 恢复滚动位置期间临时放开当前可见槽位，防止漏掉屏外文本 */
+            html.wiki-find-measuring .wiki-page-slot:not(.wiki-slot-hidden) .mw-parser-output > div,
+            html.wiki-find-measuring .wiki-page-slot:not(.wiki-slot-hidden) .mw-parser-output > table,
+            html.wiki-find-measuring .wiki-page-slot:not(.wiki-slot-hidden) .mw-parser-output > ul,
+            html.wiki-find-measuring .wiki-page-slot:not(.wiki-slot-hidden) .mw-parser-output > ol,
+            html.wiki-find-measuring .wiki-page-slot:not(.wiki-slot-hidden) .mw-parser-output > section {
+                content-visibility: visible !important;
             }
 
             /* 1. 基础宽度 - 稍微收窄一点，显得更精致 */
@@ -792,6 +1013,11 @@
         }
 
         toggleCollapsibleElement(collapsible, !!wasCollapsed, toggle, options);
+
+        // 用户手动展开折叠块后，按需测量并包裹内部新露出的宽表格
+        if (e && wasCollapsed) {
+            requestAnimationFrame(() => refreshWideTables(collapsible));
+        }
     }
 
     /**
@@ -1129,9 +1355,156 @@
         });
     }
 
+    // ============================================================
+    // 宽表格两阶段批处理 + 视口外延迟包裹（消除强制同步回流）
+    // ============================================================
+    let wideTableResizeHandler = null;
+    let wideTableResizeTimer = null;
+    let wideTableObserver = null;
+    let wideTableContainerSelector = '#bodyContent';
+
+    function cleanupWideTableHandlers() {
+        if (wideTableResizeHandler) {
+            window.removeEventListener('resize', wideTableResizeHandler);
+            wideTableResizeHandler = null;
+        }
+        clearTimeout(wideTableResizeTimer);
+        if (wideTableObserver) {
+            wideTableObserver.disconnect();
+            wideTableObserver = null;
+        }
+    }
+
+    function processWideTableBatch(tables) {
+        if (!tables || tables.length === 0) return;
+
+        const TABLE_WIDE_CLASS = 'table-wide';
+        const TABLE_WIDE_INNER_CLASS = 'table-wide-inner';
+        const plan = [];
+
+        // 第一阶段：只读布局（把 N 次强制同步重排压成 1 次）
+        for (let i = 0; i < tables.length; i++) {
+            const table = tables[i];
+            if (!table || !table.isConnected) continue;
+
+            const isWrapped = !!(table.parentNode && table.parentNode.classList && table.parentNode.classList.contains(TABLE_WIDE_INNER_CLASS));
+            if (!table._originalContainer) {
+                table._originalContainer = isWrapped ? table.parentNode.parentNode?.parentNode : table.parentNode;
+            }
+            const originalContainer = table._originalContainer;
+            if (!originalContainer || !originalContainer.isConnected) continue;
+
+            const tableRect = table.getBoundingClientRect();
+            if (tableRect.width === 0 && tableRect.height === 0) continue; // 折叠/隐藏状态跳过
+
+            const containerWidth = originalContainer.getBoundingClientRect().width;
+            if (containerWidth === 0) continue;
+
+            plan.push({
+                table,
+                isWrapped,
+                outerBox: isWrapped ? table.parentNode.parentNode : null,
+                overwide: tableRect.width > containerWidth
+            });
+        }
+
+        // 第二阶段：统一写入 DOM
+        for (let i = 0; i < plan.length; i++) {
+            const item = plan[i];
+            const { table, isWrapped, outerBox, overwide } = item;
+
+            if (isWrapped) {
+                if (overwide) {
+                    const handyComponent = outerBox?.querySelector('handy-scroll');
+                    if (handyComponent && typeof handyComponent.update === 'function') {
+                        handyComponent.update();
+                    }
+                } else if (outerBox && outerBox.parentNode) {
+                    outerBox.parentNode.insertBefore(table, outerBox);
+                    outerBox.remove();
+                }
+            } else if (overwide && table.parentNode) {
+                const newOuter = document.createElement('div');
+                newOuter.className = TABLE_WIDE_CLASS;
+
+                const newInner = document.createElement('div');
+                newInner.className = TABLE_WIDE_INNER_CLASS;
+
+                const uniqueId = 'scroll-inner-' + Math.random().toString(36).substring(2, 9);
+                newInner.id = uniqueId;
+
+                table.parentNode.insertBefore(newOuter, table);
+                newInner.appendChild(table);
+                newOuter.appendChild(newInner);
+
+                const handyComponent = document.createElement('handy-scroll');
+                handyComponent.setAttribute('owner', uniqueId);
+                newOuter.appendChild(handyComponent);
+            }
+        }
+    }
+
+    function refreshWideTables(root) {
+        const container = root || document.querySelector(wideTableContainerSelector);
+        if (!container) return;
+        const tables = [];
+        if (container.tagName && container.tagName.toLowerCase() === 'table') {
+            tables.push(container);
+        }
+        container.querySelectorAll('table').forEach(t => tables.push(t));
+        processWideTableBatch(tables);
+    }
+
+    function initHandyScrollForTables(containerSelector = '#bodyContent') {
+        cleanupWideTableHandlers();
+        wideTableContainerSelector = containerSelector;
+
+        const containerEl = activePoolEntry?.el || document.querySelector(containerSelector);
+        if (!containerEl) return;
+
+        const allTables = Array.from(containerEl.querySelectorAll('table'));
+        if (allTables.length === 0) return;
+
+        // 直接交由 IntersectionObserver 异步观察：
+        // 绝不在首帧同步调用 getBoundingClientRect()，否则会把所有 content-visibility: auto
+        // 的屏外表格全部强行触发布局，导致刷新阶段耗时飙升。
+        if (typeof IntersectionObserver !== 'undefined') {
+            wideTableObserver = new IntersectionObserver((entries, obs) => {
+                const batch = [];
+                for (let i = 0; i < entries.length; i++) {
+                    if (entries[i].isIntersecting) {
+                        const tbl = entries[i].target;
+                        obs.unobserve(tbl);
+                        batch.push(tbl);
+                    }
+                }
+                if (batch.length > 0) {
+                    processWideTableBatch(batch);
+                }
+            }, { rootMargin: '400px 0px' });
+
+            for (let i = 0; i < allTables.length; i++) {
+                wideTableObserver.observe(allTables[i]);
+            }
+        } else {
+            processWideTableBatch(allTables);
+        }
+
+        wideTableResizeHandler = () => {
+            clearTimeout(wideTableResizeTimer);
+            wideTableResizeTimer = setTimeout(() => {
+                // 窗口缩放时重新测量视口内与已包裹表格（仍走两阶段批处理）
+                initHandyScrollForTables(containerSelector);
+            }, 150);
+        };
+        window.addEventListener('resize', wideTableResizeHandler);
+    }
+
     // 对外暴露入口，供页面脚本调用 window.wikiApp.start(config)
     window.wikiApp = {
         start,
-        t
+        t,
+        initHandyScrollForTables,
+        refreshWideTables
     };
 })();

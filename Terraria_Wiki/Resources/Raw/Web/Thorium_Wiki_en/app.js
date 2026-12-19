@@ -1,142 +1,15 @@
 // ============================================================
 
-let tableResizeHandler = null;
-let mobileFloatingResizeHandler = null;
 let headerResizeHandler = null;
-let mobileFloatingResizeTimer = null;
 
 function refresh() {
 
-    if (tableResizeHandler) {
-        window.removeEventListener('resize', tableResizeHandler);
-    }
-    if (mobileFloatingResizeHandler) {
-        window.removeEventListener('resize', mobileFloatingResizeHandler);
-    }
     if (headerResizeHandler) {
         window.removeEventListener('resize', headerResizeHandler);
     }
-    clearTimeout(mobileFloatingResizeTimer);
 
-    // ============================================================
-    // 1 & 2. Handle Wide Tables (宽表格处理 + 滚动条)
-    // 原理：检测表格宽度，如果超出容器，就包裹一个 div 让它横向滚动
-    // ============================================================
-
-    function initHandyScrollForTables(containerSelector = '#bodyContent') {
-        const TABLE_WIDE_CLASS = 'table-wide';
-        const TABLE_WIDE_INNER_CLASS = 'table-wide-inner';
-
-        // 防抖函数
-        const debounce = (func, wait) => {
-            let timeout;
-            return function (...args) {
-                clearTimeout(timeout);
-                timeout = setTimeout(() => func.apply(this, args), wait);
-            };
-        };
-
-        const processWideTables = () => {
-            const containerEl = document.querySelector(containerSelector);
-            if (!containerEl) return;
-
-            const tables = containerEl.querySelectorAll('table');
-            if (tables.length === 0) return;
-
-            tables.forEach((table) => {
-                if (!table._originalContainer) {
-                    table._originalContainer = table.parentNode;
-                }
-                const originalContainer = table._originalContainer;
-                if (!originalContainer) return;
-
-                // 检查是否已包装
-                const isWrapped = table.parentNode && table.parentNode.classList.contains(TABLE_WIDE_INNER_CLASS);
-                const innerBox = isWrapped ? table.parentNode : null;
-                const outerBox = isWrapped ? innerBox.parentNode : null;
-
-                // 测量宽度
-                const overwide = table.getBoundingClientRect().width > originalContainer.getBoundingClientRect().width;
-
-                if (isWrapped) {
-                    if (overwide) {
-                        // 表格依然过宽：找到对应的 custom element 并调用官方的 .update()
-                        const handyComponent = outerBox.querySelector('handy-scroll');
-                        if (handyComponent && typeof handyComponent.update === 'function') {
-                            handyComponent.update();
-                        }
-                    } else {
-                        // 宽度足够了，不需要滚动条：解包并移除 custom element
-                        outerBox.parentNode.insertBefore(table, outerBox);
-                        outerBox.remove();
-                    }
-                } else {
-                    if (overwide) {
-                        // 需要生成滚动条：创建包装层和自定义标签
-                        const newOuter = document.createElement('div');
-                        newOuter.className = TABLE_WIDE_CLASS;
-
-                        const newInner = document.createElement('div');
-                        newInner.className = TABLE_WIDE_INNER_CLASS;
-
-                        // Web Component 需要通过 ID 来绑定目标容器
-                        // 我们给内层容器生成一个唯一的 ID
-                        const uniqueId = 'scroll-inner-' + Math.random().toString(36).substring(2, 9);
-                        newInner.id = uniqueId;
-
-                        // 组装 DOM
-                        table.parentNode.insertBefore(newOuter, table);
-                        newInner.appendChild(table);
-                        newOuter.appendChild(newInner);
-
-                        // 创建 <handy-scroll> 自定义标签
-                        const handyComponent = document.createElement('handy-scroll');
-                        // 绑定 owner 属性到刚才生成的内部容器 ID
-                        handyComponent.setAttribute('owner', uniqueId);
-
-                        // 将组件放到包裹层内（位于滚动容器后面）
-                        newOuter.appendChild(handyComponent);
-                    }
-                }
-            });
-        };
-
-        // 立即执行一次
-        processWideTables();
-
-        tableResizeHandler = debounce(processWideTables, 100);
-        window.addEventListener('resize', tableResizeHandler);
-    }
-    initHandyScrollForTables();
-
-    // ============================================================
-    // 3. Mobile Floating Fix (移动端浮动修复)
-    // 原理：屏幕小的时候，强制取消图片的 float:right，防止挤压文字
-    // ============================================================
-    function fixMobileFloating() {
-        const contentBox = document.querySelector('.mw-parser-output') || document.body;
-        const fullWidth = contentBox.offsetWidth;
-
-        // 获取所有可能是侧边栏或浮动图片的元素
-        const elements = contentBox.querySelectorAll('.infobox, .tright, .floatright, figure[class*="float-right"]');
-
-        elements.forEach(el => {
-            el.classList.remove('mobile-floating-fix'); // 先重置
-
-            if (fullWidth <= 720) {
-                // 如果是小屏幕，强制添加修复类
-                // 这里的逻辑简化了原版复杂的 offset 计算，直接针对小屏全宽处理
-                el.classList.add('mobile-floating-fix');
-            }
-        });
-    }
-    // 初始化和调整窗口时执行
-    fixMobileFloating();
-    mobileFloatingResizeHandler = () => {
-        clearTimeout(mobileFloatingResizeTimer);
-        mobileFloatingResizeTimer = setTimeout(fixMobileFloating, 200);
-    };
-    window.addEventListener('resize', mobileFloatingResizeHandler);
+    // 宽表格处理延后到 emulateTHeadAndFoot 之后，由 wiki-app-common.js 统一做两阶段批处理与视口外延迟包裹
+    // 移动端浮动修复（≤720px）已由 wiki-app-common.js 注入纯 CSS @media 处理
 
     // ============================================================
     // 4. Template:Sound (音频播放控制)
@@ -242,7 +115,7 @@ function refresh() {
 
         // 更新头部状态逻辑
         function updateHeaderState() {
-            const width = content.offsetWidth;
+            const width = window.innerWidth;
 
             // 对应 CSS 中的 .collapsable 逻辑
             if (width < 1300) {
@@ -284,6 +157,7 @@ function refresh() {
                     if (toggleable) {
                         toggleable.classList.toggle('toggled');
                         toggleable.classList.toggle('not-toggled');
+                        requestAnimationFrame(() => window.wikiApp.refreshWideTables(toggleable));
                     }
                 }
             });
@@ -379,6 +253,9 @@ function refresh() {
     document.querySelectorAll('table').forEach(table => {
         emulateTHeadAndFoot(table);
     });
+
+    // 在表头/表尾 DOM 改写完成后统一执行宽表测量与包裹，避免重复回流
+    window.wikiApp.initHandyScrollForTables();
 }
 
 window.wikiApp.start({ homePage: "Thorium Mod Wiki", headingId: "firstHeading", homeHeadingId: "firstHeading", lastModifiedPrefix: "This page was last edited on ", homePageClass: "rootpage-Thorium_Mod_Wiki", openImageLinks: false, sourceUrl: (title) => "https://thoriummod.wiki.gg/wiki/" + encodeURIComponent(title.replace(/ /g, "_")), refresh });

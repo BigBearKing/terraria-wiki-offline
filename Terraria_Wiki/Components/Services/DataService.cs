@@ -597,59 +597,31 @@ namespace Terraria_Wiki.Services
         //检查是否有要更新的页面
         private async Task<int> CheckForPageUpdatesAsync(CancellationToken cancellationToken = default)
         {
+            if (!File.Exists(_pageListPath))
+                return 0;
+
+            // 一次性只查 (Title, LastModified)，避免逐页读取整份 HTML 正文
+            var localLastModified = await App.ContentDb!.GetPageLastModifiedMapAsync();
             using var writer = new BatchLineWriter(_updatePageListPath, 200);
-            int totalCount = 0;
-            if (File.Exists(_pageListPath))
-            {
-                totalCount = File.ReadLines(_pageListPath).Count(); // 加上这行计算总数
-            }
             int updateCount = 0;
-            using var provider = new BatchLineProvider(_pageListPath);
-            var scheduler = new BatchTaskScheduler<BatchLineItem>(_maxRetryAttempts);
-            async Task ProcessPageLine(int workerId, BatchLineItem item, CancellationToken token)
+
+            foreach (var line in File.ReadLines(_pageListPath))
             {
-                string line = item.Line;
+                cancellationToken.ThrowIfCancellationRequested();
                 var parts = line.Split('|');
                 if (parts.Length < 2)
-                {
-                    item.Complete();
-                    return;
-                }
-                var page = new PageInfo { Title = parts[0], LastModified = DateTime.Parse(parts[1]) };
-                try
-                {
-                    if (await App.ContentDb.ItemExistsAsync<WikiPage>(page.Title))
-                    {
-                        var oldpage = await App.ContentDb.GetItemAsync<WikiPage>(page.Title);
-                        if (oldpage.LastModified != page.LastModified)
-                        {
-                            writer.Add(line);
-                            Interlocked.Increment(ref updateCount);
-                        }
-                    }
-                    else
-                    {
-                        writer.Add(line);
-                        Interlocked.Increment(ref updateCount);
-                    }
-                    item.Complete();
-                }
-                finally
-                {
-                }
+                    continue;
 
+                if (!DateTime.TryParse(parts[1], out var remoteLastModified))
+                    continue;
 
+                if (!localLastModified.TryGetValue(parts[0], out var localTime) || localTime != remoteLastModified)
+                {
+                    writer.Add(line);
+                    updateCount++;
+                }
             }
-            await scheduler.RunAsync(
-                provider.GetNextItemAsync,
-                ProcessPageLine,
-                async (_, item, ex, token) =>
-                {
-                    await AppendFailedUrlAsync(_failedPageListPath, item.Line);
-                    item.Complete();
-                },
-                concurrency: 1,
-                cancellationToken: cancellationToken);
+
             writer.Flush();
             return updateCount;
         }
@@ -1073,6 +1045,9 @@ namespace Terraria_Wiki.Services
             // 定义如何处理单行数据
 
 
+            // 预先把本地已有页面的修改时间载入内存字典，跳过判定变为 O(1)，不再逐页查库读正文
+            var localLastModified = await App.ContentDb!.GetPageLastModifiedMapAsync();
+
             var scheduler = new BatchTaskScheduler<BatchLineItem>(_maxRetryAttempts);
             async Task ProcessPageLine(int workerId, BatchLineItem item, CancellationToken token)
             {
@@ -1088,7 +1063,7 @@ namespace Terraria_Wiki.Services
                 var page = new PageInfo { Title = parts[0], LastModified = DateTime.Parse(parts[1]) };
                 try
                 {
-                    await DownloadAndSavePageToDbAsync(page, writer, token);
+                    await DownloadAndSavePageToDbAsync(page, writer, localLastModified, token);
                     item.Complete();
                     processed = true;
                 }
@@ -1264,10 +1239,22 @@ namespace Terraria_Wiki.Services
 
         // ================= 具体的处理逻辑 =================
 
-        private async Task DownloadAndSavePageToDbAsync(PageInfo pageInfo, BatchLineWriter writer, CancellationToken cancellationToken = default)
+        private async Task DownloadAndSavePageToDbAsync(
+            PageInfo pageInfo,
+            BatchLineWriter writer,
+            IReadOnlyDictionary<string, DateTime>? localLastModified = null,
+            CancellationToken cancellationToken = default)
         {
-            // 如果本地已存在该页面且最后修改时间一致，则跳过下载
-            if (await App.ContentDb.ItemExistsAsync<WikiPage>(pageInfo.Title))
+            // 如果本地已存在该页面且最后修改时间一致，则跳过下载（优先走预载的内存字典）
+            if (localLastModified != null)
+            {
+                if (localLastModified.TryGetValue(pageInfo.Title, out var existingModified) &&
+                    existingModified == pageInfo.LastModified)
+                {
+                    return;
+                }
+            }
+            else if (await App.ContentDb.ItemExistsAsync<WikiPage>(pageInfo.Title))
             {
                 var existingPage = await App.ContentDb.GetItemAsync<WikiPage>(pageInfo.Title);
                 if (existingPage.LastModified == pageInfo.LastModified)
@@ -1362,9 +1349,8 @@ namespace Terraria_Wiki.Services
                 Content = parsed.CleanHtml,
                 LastModified = pageInfo.LastModified
             };
-            await App.ContentDb.SaveItemAsync(wikiPage);
-            AppService.InvalidatePageCache();
-            await App.ContentDb.SaveSearchIndexAsync(pageInfo.Title, parsed.PlainText ?? string.Empty);
+            await App.ContentDb.SavePageAndSearchIndexAsync(wikiPage, parsed.PlainText);
+            AppService.InvalidatePageCache(pageInfo.Title);
 
         }
 

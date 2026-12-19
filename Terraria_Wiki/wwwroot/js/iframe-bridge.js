@@ -422,8 +422,15 @@ if (window.parent !== window) {
         findState.query = query;
         if (!query) return findReply(0, -1);
 
-        const { text, map } = collectFindText();
-        findState.matches = highlightFindMatches(text, map, query);
+        // 临时放开 content-visibility: auto，确保屏外表格内的文本也能被 getClientRects() 正确计入
+        document.documentElement.classList.add('wiki-find-measuring');
+        let collected;
+        try {
+            collected = collectFindText();
+        } finally {
+            document.documentElement.classList.remove('wiki-find-measuring');
+        }
+        findState.matches = highlightFindMatches(collected.text, collected.map, query);
         findState.index = findState.matches.length ? 0 : -1;
         if (findState.index >= 0) selectFindMatch(0);
         return findReply(findState.matches.length, findState.index);

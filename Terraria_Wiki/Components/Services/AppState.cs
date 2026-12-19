@@ -60,11 +60,9 @@ public class AppState : INotifyPropertyChanged
 
     // ===== 尺寸与平台的术语约定（全项目统一，改动前先看这里）=====
     // 平台：IsMobile = 跑在 Android/iOS 上，与窗口大小无关。
-    // 尺寸（阈值一律 768px，边界值算"紧凑"）：
+    // 尺寸（阈值统一 CompactBreakpoint = 768px，边界值算"紧凑"）：
     //   IsSmallScreen   宽 ≤768      窄
     //   IsShortScreen   高 ≤768      矮
-    //   IsCompactScreen 窄或矮
-    //   IsLargeScreen   又宽又高
     // 谁用哪一档看"该界面在哪一档才改变形态"：
     //   侧边栏抽屉 —— 只在窄（IsSmallScreen）浮层化，所以它的遮罩用 .narrow-only，不看高度
     //   顶部条     —— 分两层：TopStripAllowed（这个平台/尺寸允不允许）与
@@ -74,6 +72,7 @@ public class AppState : INotifyPropertyChanged
     //   TopStripVisible == false → 整条不渲染，标签列表在 MoreList 里
     // 标记/CSS 层：Mask 的 NarrowOnly 参数 / .narrow-only 遮罩，
     // 顶部栏 .narrow-menu-btn（只认宽度）与 .compact-more-btn（只在主页显示，见 TopBar.razor）。
+    public const int CompactBreakpoint = 768;
     public bool IsMobile => Platform == DevicePlatform.Android || Platform == DevicePlatform.iOS;
 
     private string _dataRootPath = string.Empty;
@@ -617,19 +616,16 @@ public class AppState : INotifyPropertyChanged
         set => SetProperty(ref _isMacFullScreen, value);
     }
 
-    /// <summary>窄或矮：面板/遮罩一类"手机上才需要"的界面在这一档启用。</summary>
-    public bool IsCompactScreen => IsSmallScreen || IsShortScreen;
-
     /// <summary>
     /// 平台与尺寸层面：顶部条这个形态允不允许存在（与"当前是哪一页"无关）。
     ///   Windows      —— 宽度决定：宽窗口允许（横条兼作无边框窗口的拖动/系统按钮区）；
     ///                   窄窗口不允许，顶部那 32px 改由 safe-area-top 保留；
     ///   Mac Catalyst —— 只有系统全屏允许（窗口态顶部要留给红绿灯，标签归 MoreList）；
-    ///   其他平台      —— 又宽又高才允许（手机横竖屏都不允许，标签归 MoreList）。
+    ///   其他平台      —— 又宽又高（宽 &gt;768 且 高 &gt;768）才允许（手机横竖屏都不允许，标签归 MoreList）。
     /// 这里只回答"能不能"，"这一页要不要"由 <see cref="TopStripVisible"/> 回答。
     /// </summary>
     private bool TopStripAllowed =>
-        IsWindows ? !IsSmallScreen : IsMacCatalyst ? IsMacFullScreen : IsLargeScreen;
+        IsWindows ? !IsSmallScreen : IsMacCatalyst ? IsMacFullScreen : (!IsSmallScreen && !IsShortScreen);
 
     /// <summary>
     /// 这一页上顶部条到底在不在 —— 渲染、顶部安全区归属、标签归属全都只认它：
@@ -642,9 +638,6 @@ public class AppState : INotifyPropertyChanged
     ///   所以换页 / 转屏 / 进出全屏和渲染在同一帧，不存在"两份真值晚一拍"。
     /// </summary>
     public bool TopStripVisible => TopStripAllowed && (CurrentPage == "home" || IsWindows);
-
-    /// <summary>又宽又高（宽 &gt;768 且 高 &gt;768）：其他平台只有这一种情况才可能有上方横条。</summary>
-    public bool IsLargeScreen => !IsCompactScreen;
 
     [JSInvokable]
     public static void OnScreenChanged(bool isSmall, bool isShort)

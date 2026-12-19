@@ -67,8 +67,33 @@ public class DatabaseService
                 tokenize='trigram'        -- 开启支持中文的分词器
             );";
 
-        // 直接执行建表语句
         await _db.ExecuteAsync(createSql);
+
+        // 方案 B：建立 Title -> (FtsRowId, Snippet) 映射表（Title 为主键，自带 B-Tree 索引）。
+        // 1. 搜索标题结果取摘要时直接 O(1) 主键点查 Snippet，彻底消除 50 次 FTS5 全表扫描；
+        // 2. 更新/删除索引时先 O(1) 拿到 FtsRowId，再按 rowid O(1) 删除 FTS5 旧行，消除 O(N^2) 写入退化；
+        // 3. FTS5 内部 rowid 为显式 INTEGER PRIMARY KEY，执行 VACUUM 也不会漂移。
+        await _db.ExecuteAsync(@"
+            CREATE TABLE IF NOT EXISTS WikiSearchMap (
+                Title TEXT PRIMARY KEY,
+                FtsRowId INTEGER NOT NULL,
+                Snippet TEXT NOT NULL
+            );");
+
+        // 兼容老版本 .pkg / data.db：若映射表为空但 FTS5 已有数据，一次性同步即可，无需重建索引。
+        var mapCount = await _db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM WikiSearchMap;");
+        if (mapCount == 0)
+        {
+            var ftsCount = await _db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM WikiSearchIndex;");
+            if (ftsCount > 0)
+            {
+                await _db.ExecuteAsync(@"
+                    INSERT OR REPLACE INTO WikiSearchMap (Title, FtsRowId, Snippet)
+                    SELECT Title, rowid, SUBSTR(PlainContent, 1, 60) || '...'
+                    FROM WikiSearchIndex
+                    WHERE Title IS NOT NULL AND Title != '';");
+            }
+        }
     }
 
     public SQLiteAsyncConnection GetConnection()
@@ -281,12 +306,19 @@ public class DatabaseService
     public async Task SaveItemsAsync<T>(IEnumerable<T> items) where T : new()
     {
         await Init();
-        foreach (var item in items)
+        var itemList = items as IList<T> ?? items.ToList();
+        if (itemList.Count == 0)
+            return;
+
+        await _db.RunInTransactionAsync(tran =>
         {
-            if (item is AppTask task && task.IsDownloadTask())
-                task.SaveTaskData();
-            await _db.InsertOrReplaceAsync(item);
-        }
+            foreach (var item in itemList)
+            {
+                if (item is AppTask task && task.IsDownloadTask())
+                    task.SaveTaskData();
+                tran.InsertOrReplace(item);
+            }
+        });
     }
 
     public async Task<int> GetCountAsync<T>() where T : new()
@@ -392,6 +424,20 @@ public class DatabaseService
         return await _db.QueryAsync<WikiPageSummary>(sql, count, startIndex);
     }
 
+    // 一次性读取所有页面的 (Title, LastModified) 字典，避免增量更新/续传时逐页加载整份 HTML 正文
+    public async Task<Dictionary<string, DateTime>> GetPageLastModifiedMapAsync()
+    {
+        await Init();
+        var rows = await _db.QueryAsync<WikiPageSummary>("SELECT Title, LastModified FROM WikiPage");
+        var map = new Dictionary<string, DateTime>(rows.Count, StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (!string.IsNullOrEmpty(row.Title))
+                map[row.Title] = row.LastModified;
+        }
+        return map;
+    }
+
     // 分页获取历史记录（按阅读时间倒序排）
     public async Task<List<WikiHistory>> GetWikiHistoryPagedAsync(int startIndex, int count)
     {
@@ -416,26 +462,58 @@ public class DatabaseService
         await _db.ExecuteAsync("VACUUM");
     }
 
+    private static void UpsertSearchIndexInTransaction(SQLiteConnection tran, string title, string? plainContent)
+    {
+        if (string.IsNullOrWhiteSpace(plainContent))
+            return;
+
+        string snippet = plainContent.Length > 60
+            ? plainContent.Substring(0, 60) + "..."
+            : plainContent + "...";
+
+        // 1. O(1) 通过 WikiSearchMap 主键查找旧的 FTS5 rowid，再用 rowid O(1) 删除旧索引
+        var oldRowIds = tran.QueryScalars<long>(
+            "SELECT FtsRowId FROM WikiSearchMap WHERE Title = ?", title);
+        foreach (var oldRowId in oldRowIds)
+        {
+            tran.Execute("DELETE FROM WikiSearchIndex WHERE rowid = ?", oldRowId);
+        }
+
+        // 2. 插入新 FTS5 索引并记录分配到的 rowid
+        tran.Execute(@"
+            INSERT INTO WikiSearchIndex (Title, PlainContent)
+            VALUES (?, ?)",
+            title, plainContent);
+        long newRowId = tran.ExecuteScalar<long>("SELECT last_insert_rowid()");
+
+        // 3. 同步更新映射表（含 60 字摘要）
+        tran.Execute(@"
+            INSERT OR REPLACE INTO WikiSearchMap (Title, FtsRowId, Snippet)
+            VALUES (?, ?, ?)",
+            title, newRowId, snippet);
+    }
+
     //储存搜索索引
     public async Task SaveSearchIndexAsync(string title, string plainContent)
     {
-        // 1. 防空保护
         if (string.IsNullOrWhiteSpace(plainContent))
-        {
             return;
-        }
 
-        // 开启事务保证原子性（要么都成功，要么都失败）
+        await Init();
         await _db.RunInTransactionAsync(tran =>
         {
-            // 2. 先根据 Title 删除旧的索引（如果不存在，这句也不会报错）
-            tran.Execute("DELETE FROM WikiSearchIndex WHERE Title = ?", title);
+            UpsertSearchIndexInTransaction(tran, title, plainContent);
+        });
+    }
 
-            // 3. 再插入新的索引
-            tran.Execute(@"
-            INSERT INTO WikiSearchIndex (Title, PlainContent) 
-            VALUES (?, ?)",
-                title, plainContent);
+    // 在单次事务中原子保存页面正文 + 全文索引 + 映射表，减少一半提交开销
+    public async Task SavePageAndSearchIndexAsync(WikiPage page, string? plainContent)
+    {
+        await Init();
+        await _db.RunInTransactionAsync(tran =>
+        {
+            tran.InsertOrReplace(page);
+            UpsertSearchIndexInTransaction(tran, page.Title, plainContent);
         });
     }
 
@@ -533,14 +611,13 @@ public class DatabaseService
                 f.Title, 
                 f.RedirectTo,
                 CASE 
-                    -- 如果是第一梯队（靠标题命中的），去原表切前 60 个字当摘要
+                    -- 如果是第一梯队（靠标题命中的），直接 O(1) 主键查 WikiSearchMap 拿预存的 60 字摘要
                     WHEN f.MinPriority = 1 THEN 
                         COALESCE((
-                            SELECT SUBSTR(PlainContent, 1, 60) || '...' 
-                            FROM WikiSearchIndex 
-                            -- 使用清理过 # 的标题去找正文
-                            WHERE Title = CASE WHEN f.RedirectTo = '' THEN f.Title ELSE f.RedirectTo END 
-                            LIMIT 1
+                            SELECT Snippet
+                            FROM WikiSearchMap
+                            -- 使用清理过 # 的标题去找摘要
+                            WHERE Title = CASE WHEN f.RedirectTo = '' THEN f.Title ELSE f.RedirectTo END
                         ), '暂无描述...')
                     -- 如果是第二梯队，直接用刚才 FTS 自带的高亮摘要
                     ELSE f.FtsSnippet 

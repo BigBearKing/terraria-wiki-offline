@@ -1,6 +1,4 @@
 
-let mobileFloatingResizeHandler = null;
-let mobileFloatingResizeTimer = null;
 let scrollSpyInstance = null;
 
 class ScrollSpy {
@@ -178,39 +176,7 @@ function initTabber() {
 
 function refresh() {
 
-    if (mobileFloatingResizeHandler) {
-        window.removeEventListener('resize', mobileFloatingResizeHandler);
-    }
-    clearTimeout(mobileFloatingResizeTimer);
-
-    // ============================================================
-    // 3. Mobile Floating Fix (移动端浮动修复)
-    // 原理：屏幕小的时候，强制取消图片的 float:right，防止挤压文字
-    // ============================================================
-    function fixMobileFloating() {
-        const contentBox = document.querySelector('.mw-parser-output') || document.body;
-        const fullWidth = contentBox.offsetWidth;
-
-        // 获取所有可能是侧边栏或浮动图片的元素
-        const elements = contentBox.querySelectorAll('.infobox, .tright, .floatright, figure[class*="float-right"]');
-
-        elements.forEach(el => {
-            el.classList.remove('mobile-floating-fix'); // 先重置
-
-            if (fullWidth <= 720) {
-                // 如果是小屏幕，强制添加修复类
-                // 这里的逻辑简化了原版复杂的 offset 计算，直接针对小屏全宽处理
-                el.classList.add('mobile-floating-fix');
-            }
-        });
-    }
-    // 初始化和调整窗口时执行
-    fixMobileFloating();
-    mobileFloatingResizeHandler = () => {
-        clearTimeout(mobileFloatingResizeTimer);
-        mobileFloatingResizeTimer = setTimeout(fixMobileFloating, 200);
-    };
-    window.addEventListener('resize', mobileFloatingResizeHandler);
+    // 移动端浮动修复（≤720px）已由 wiki-app-common.js 注入纯 CSS @media 处理
 
     // ============================================================
     // 4. Template:Sound (音频播放控制)
