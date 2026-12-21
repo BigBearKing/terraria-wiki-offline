@@ -6,6 +6,7 @@ public class WikiPageSummary
 {
     public string Title { get; set; }
     public DateTime LastModified { get; set; }
+    public long RevisionId { get; set; }
 }
 public class WikiPageStringTime
 {

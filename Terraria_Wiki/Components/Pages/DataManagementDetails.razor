@@ -326,6 +326,22 @@
 
     private async Task UpdateData()
     {
+        bool isResuming = IsTaskPaused(AppTaskType.UpdatePages) || IsTaskPaused(AppTaskType.UpdateAll);
+        if (!isResuming && DataService.UsesHtmlScraping(_selectedWiki))
+        {
+            var page = Application.Current?.Windows.FirstOrDefault()?.Page;
+            if (page is not null)
+            {
+                bool isConfirmed = await page.DisplayAlertAsync(
+                    Loc.Get("Common.Notice"),
+                    Loc.Get("DataManagementDetails.ConfirmHtmlUpdate"),
+                    Loc.Get("Common.OK"),
+                    Loc.Get("Common.Cancel"));
+                if (!isConfirmed)
+                    return;
+            }
+        }
+
         bool isAll = _selectedWiki.IsResourceDownloaded;
 
         await App.DataManager.UpdateDataAsync(isAll);

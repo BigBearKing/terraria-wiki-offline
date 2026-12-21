@@ -83,6 +83,7 @@
     "DataManagement.TaskPending": "等待开始",
     "DataManagementDetails.ConfirmDeleteAssets": "是否删除图片及其他资源？",
     "DataManagementDetails.ConfirmDeleteDatabase": "是否删除整个数据库（包括收藏和历史记录）？",
+    "DataManagementDetails.ConfirmHtmlUpdate": "该 Wiki 站点限制了增量查询接口，检查更新需要逐页请求全部页面以比对变更，耗时和流量会比普通站点更多（未修改的页面会自动跳过写入）。是否继续更新？",
     "Favorites.Title": "收藏内容",
     "Favorites.FoundCount": "共找到 @favoriteCount 个结果",
     "Favorites.Empty": "还没有收藏任何内容",

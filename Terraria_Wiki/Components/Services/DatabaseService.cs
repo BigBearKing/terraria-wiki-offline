@@ -438,6 +438,26 @@ public class DatabaseService
         return map;
     }
 
+    // 一次性读取所有页面的 (Title, LastModified, RevisionId) 字典，供 HTML 抓取模式按修订号跳过未变更页面
+    public async Task<Dictionary<string, (DateTime LastModified, long RevisionId)>> GetPageMetadataMapAsync()
+    {
+        await Init();
+        var rows = await _db.QueryAsync<WikiPageSummary>("SELECT Title, LastModified, RevisionId FROM WikiPage");
+        var map = new Dictionary<string, (DateTime LastModified, long RevisionId)>(rows.Count, StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (!string.IsNullOrEmpty(row.Title))
+                map[row.Title] = (row.LastModified, row.RevisionId);
+        }
+        return map;
+    }
+
+    public async Task UpdatePageLastModifiedAsync(string title, DateTime lastModified)
+    {
+        await Init();
+        await _db.ExecuteAsync("UPDATE WikiPage SET LastModified = ? WHERE Title = ?", lastModified, title);
+    }
+
     // 分页获取历史记录（按阅读时间倒序排）
     public async Task<List<WikiHistory>> GetWikiHistoryPagedAsync(int startIndex, int count)
     {

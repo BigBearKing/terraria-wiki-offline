@@ -83,6 +83,7 @@
     "DataManagement.TaskPending": "Waiting to start",
     "DataManagementDetails.ConfirmDeleteAssets": "Delete images and other assets?",
     "DataManagementDetails.ConfirmDeleteDatabase": "Delete the entire database, including favorites and history?",
+    "DataManagementDetails.ConfirmHtmlUpdate": "This wiki restricts incremental API queries, so checking for updates must request every page to compare revisions, which takes more time and bandwidth (unchanged pages will be skipped). Continue updating?",
     "Favorites.Title": "Favorites",
     "Favorites.FoundCount": "Found @favoriteCount results",
     "Favorites.Empty": "No favorites yet",

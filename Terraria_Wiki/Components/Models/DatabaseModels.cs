@@ -192,6 +192,9 @@ public class WikiPage
     public string Content { get; set; }
 
     public DateTime LastModified { get; set; }
+
+    /// <summary>MediaWiki 页面修订号（wgRevisionId），用于 HTML 抓取模式下跳过未真正编辑的页面。</summary>
+    public long RevisionId { get; set; }
 }
 
 public class WikiRedirect

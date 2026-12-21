@@ -886,6 +886,11 @@ namespace Terraria_Wiki.Services
         /// 灰机 Wiki 的 api.php 已启用付费/审批门禁（huiji-gate-denied / huiji-gate-ui），
         /// 但普通 HTML 网页（特殊:所有页面、词条页）可匿名直接获取，因此直接走 HTML 抓取。
         /// </summary>
+        public static bool UsesHtmlScraping(WikiBook? wiki) =>
+            wiki is not null &&
+            ((!string.IsNullOrEmpty(wiki.BaseUrl) && wiki.BaseUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase)) ||
+             (!string.IsNullOrEmpty(wiki.ApiBaseUrl) && wiki.ApiBaseUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase)));
+
         private bool ShouldUseHtmlScraping() =>
             (!string.IsNullOrEmpty(_baseUrl) && _baseUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase)) ||
             (!string.IsNullOrEmpty(_baseApiUrl) && _baseApiUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase));
@@ -981,12 +986,12 @@ namespace Terraria_Wiki.Services
         {
             _log.Info(_loc.Get("DataService.Log.FetchingPageList"));
             await UpdateListProgressAsync(0.5, 0);
-            using var writer = new BatchLineWriter(_pageListPath, 200);
             int pagesCount = 0;
             bool firstBatch = true;
             bool useTls = App.AppStateManager?.ActiveWikiBook?.UseTls == true;
             string listTimestamp = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
             var seenTitles = new HashSet<string>(StringComparer.Ordinal);
+            var collectedTitles = new List<string>();
 
             var namespaceQueue = new Queue<int>();
             namespaceQueue.Enqueue(_mainNamespace);
@@ -1058,7 +1063,7 @@ namespace Terraria_Wiki.Services
                         {
                             if (seenTitles.Add(title))
                             {
-                                writer.Add($"{title}|{listTimestamp}");
+                                collectedTitles.Add(title);
                                 pagesCount++;
                                 batchCount++;
                             }
@@ -1099,7 +1104,15 @@ namespace Terraria_Wiki.Services
                 }
             }
 
-            writer.Flush();
+            // 打乱下载顺序，避免按字典序逐页遍历暴露明显的顺序爬取特征（写入磁盘后断点续传行号仍保持一致）
+            Random.Shared.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(collectedTitles));
+            using (var writer = new BatchLineWriter(_pageListPath, 200))
+            {
+                foreach (var title in collectedTitles)
+                    writer.Add($"{title}|{listTimestamp}");
+                writer.Flush();
+            }
+
             await UpdateListProgressAsync(1, pagesCount);
             _log.Success(_loc.Get("DataService.Log.FetchCompleted", pagesCount));
 
@@ -1221,8 +1234,8 @@ namespace Terraria_Wiki.Services
             // 定义如何处理单行数据
 
 
-            // 预先把本地已有页面的修改时间载入内存字典，跳过判定变为 O(1)，不再逐页查库读正文
-            var localLastModified = await App.ContentDb!.GetPageLastModifiedMapAsync();
+            // 预先把本地已有页面的修改时间与修订号载入内存字典，跳过判定变为 O(1)，不再逐页查库读正文
+            var localPageMeta = await App.ContentDb!.GetPageMetadataMapAsync();
 
             var scheduler = new BatchTaskScheduler<BatchLineItem>(_maxRetryAttempts);
             async Task ProcessPageLine(int workerId, BatchLineItem item, CancellationToken token)
@@ -1240,7 +1253,7 @@ namespace Terraria_Wiki.Services
                 bool downloaded = false;
                 try
                 {
-                    downloaded = await DownloadAndSavePageToDbAsync(page, writer, localLastModified, token);
+                    downloaded = await DownloadAndSavePageToDbAsync(page, writer, localPageMeta, token);
                     item.Complete();
                     processed = true;
                 }
@@ -1416,20 +1429,31 @@ namespace Terraria_Wiki.Services
 
         // ================= 具体的处理逻辑 =================
 
+        private static readonly Regex WgRevisionIdRegex =
+            new("\"wgRevisionId\"\\s*:\\s*(\\d+)", RegexOptions.Compiled);
+
+        private static long ExtractRevisionId(string pageHtml)
+        {
+            var match = WgRevisionIdRegex.Match(pageHtml);
+            return match.Success && long.TryParse(match.Groups[1].Value, out var revId) ? revId : 0;
+        }
+
         private async Task<bool> DownloadAndSavePageToDbAsync(
             PageInfo pageInfo,
             BatchLineWriter writer,
-            IReadOnlyDictionary<string, DateTime>? localLastModified = null,
+            IReadOnlyDictionary<string, (DateTime LastModified, long RevisionId)>? localPageMeta = null,
             CancellationToken cancellationToken = default)
         {
             // 如果本地已存在该页面且最后修改时间一致，则跳过下载（优先走预载的内存字典）
             DateTime? existingLastModified = null;
-            if (localLastModified != null)
+            long existingRevisionId = 0;
+            if (localPageMeta != null)
             {
-                if (localLastModified.TryGetValue(pageInfo.Title, out var existingModified))
+                if (localPageMeta.TryGetValue(pageInfo.Title, out var existingMeta))
                 {
-                    existingLastModified = existingModified;
-                    if (existingModified == pageInfo.LastModified)
+                    existingLastModified = existingMeta.LastModified;
+                    existingRevisionId = existingMeta.RevisionId;
+                    if (existingMeta.LastModified == pageInfo.LastModified)
                         return false;
                 }
             }
@@ -1437,6 +1461,7 @@ namespace Terraria_Wiki.Services
             {
                 var existingPage = await App.ContentDb.GetItemAsync<WikiPage>(pageInfo.Title);
                 existingLastModified = existingPage.LastModified;
+                existingRevisionId = existingPage.RevisionId;
                 if (existingPage.LastModified == pageInfo.LastModified)
                 {
                     return false;
@@ -1461,6 +1486,17 @@ namespace Terraria_Wiki.Services
                     return false;
 
                 var pageHtml = Encoding.UTF8.GetString(response.Data);
+                long remoteRevisionId = ExtractRevisionId(pageHtml);
+
+                // 服务端缓存过期导致回了 200，但词条修订号 wgRevisionId 没变：
+                // 跳过 DOM 解析、图片提取、正文写库与搜索索引重建，仅轻量刷新 LastModified
+                if (remoteRevisionId > 0 && existingRevisionId == remoteRevisionId)
+                {
+                    if (response.LastModified is { } newLm && newLm != existingLastModified)
+                        await App.ContentDb.UpdatePageLastModifiedAsync(pageInfo.Title, newLm);
+                    return false;
+                }
+
                 var htmlParsed = await Task.Run<(string? CleanHtml, string? PlainText)>(() =>
                 {
                     var contentHtml = ExtractMainContentHtml(pageHtml);
@@ -1483,7 +1519,8 @@ namespace Terraria_Wiki.Services
                 {
                     Title = pageInfo.Title,
                     Content = htmlParsed.CleanHtml,
-                    LastModified = response.LastModified ?? pageInfo.LastModified
+                    LastModified = response.LastModified ?? pageInfo.LastModified,
+                    RevisionId = remoteRevisionId
                 };
                 await App.ContentDb.SavePageAndSearchIndexAsync(htmlWikiPage, htmlParsed.PlainText);
                 AppService.InvalidatePageCache(pageInfo.Title);
