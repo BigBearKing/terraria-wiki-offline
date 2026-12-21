@@ -61,8 +61,16 @@
                 e.preventDefault();
                 dragDepth = 0;
                 dropzoneEl.classList.remove('drag-over');
+                if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+
+                // Windows WebView2 原生通道：直接把 File 对象传给宿主读取真实路径，绕开 Win10 XAML AllowDrop 限制
+                if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessageWithAdditionalObjects === 'function') {
+                    window.chrome.webview.postMessageWithAdditionalObjects('import-drop', e.dataTransfer.files);
+                    return;
+                }
+
                 const input = inputWrapEl && inputWrapEl.querySelector('input[type="file"]');
-                if (!input || !e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+                if (!input) return;
 
                 const dt = new DataTransfer();
                 dt.items.add(e.dataTransfer.files[0]);

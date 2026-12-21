@@ -835,6 +835,7 @@ namespace Terraria_Wiki
             if (webView.CoreWebView2 != null)
             {
                 RegisterDragBridge(webView.CoreWebView2);
+                RegisterWebViewFileDropFallback(webView.CoreWebView2);
                 AttachWikiVirtualHost(webView.CoreWebView2);
             }
             else
@@ -845,6 +846,7 @@ namespace Terraria_Wiki
                     if (webView.CoreWebView2 != null)
                     {
                         RegisterDragBridge(webView.CoreWebView2);
+                        RegisterWebViewFileDropFallback(webView.CoreWebView2);
                         AttachWikiVirtualHost(webView.CoreWebView2);
                     }
                 };
@@ -933,126 +935,224 @@ namespace Terraria_Wiki
         /// <summary>
         /// WinUI 3 下 WebView2 使用合成控制器承载，系统外部拖拽必须由 XAML 层显式开启 AllowDrop
         /// 并接管 DragOver/Drop，否则光标直接显示禁止图标。仅在导入页（settings/import）接收 .pkg。
+        ///
+        /// ★ Win10 兼容要点：
+        ///   1. 不能在启动时把 AllowDrop 设为 false、切页再动态改 true（Win10 下 WinUI 3 动态切换
+        ///      AllowDrop 常导致 OLE IDropTarget 未重挂，拖文件直接显示禁止图标 🚫）。
+        ///      改为常驻 AllowDrop = true，仅在 DragEnter/DragOver 里按 IsImportPage() 返回 Copy / None。
+        ///   2. 同时把 AllowDrop 与事件挂在父级根容器（nativeWindow.Content）与 webView 上，
+        ///      并配合 CoreWebView2 的 postMessageWithAdditionalObjects 作为网页侧兜底，
+        ///      确保无论 Win10 由 XAML 还是由 WebView2 子窗口接管拖拽，都能拿到文件并导入。
         /// </summary>
-        private static void ConfigureWindowsFileDrop(Microsoft.UI.Xaml.Controls.WebView2 webView)
+        private bool _webViewDropFallbackRegistered;
+        private DateTime _lastDropHandledUtc;
+
+        private static bool IsWindowsImportPage() =>
+            string.Equals(App.AppStateManager?.CurrentPage, "settings/import", StringComparison.Ordinal);
+
+        private void ConfigureWindowsFileDrop(Microsoft.UI.Xaml.Controls.WebView2 webView)
         {
-            static bool IsImportPage() =>
-                string.Equals(App.AppStateManager?.CurrentPage, "settings/import", StringComparison.Ordinal);
+            var mauiWindow = Application.Current?.Windows.FirstOrDefault();
+            var nativeWindow = mauiWindow?.Handler?.PlatformView as Microsoft.UI.Xaml.Window;
 
-            webView.AllowDrop = IsImportPage();
-
-            if (App.AppStateManager is not null)
+            // Win10（或管理员权限运行）下 WinUI 3 的 AllowDrop（WinRT CoreDragDropManager）会失效显示 🚫，
+            // 直接走 Win32 WM_DROPFILES + ChangeWindowMessageFilterEx + RevokeDragDrop。
+            if (WindowsFileDropHelper.ShouldUseWin32Drop() && nativeWindow is not null)
             {
-                App.AppStateManager.PropertyChanged += (_, e) =>
-                {
-                    if (e.PropertyName != nameof(AppState.CurrentPage))
-                        return;
+                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(nativeWindow);
+                WindowsFileDropHelper.Attach(hwnd, path => _ = HandleDroppedFilePathAsync(path));
+                WindowsFileDropHelper.SetAcceptFiles(IsWindowsImportPage());
 
-                    var allow = IsImportPage();
-                    webView.DispatcherQueue?.TryEnqueue(() => webView.AllowDrop = allow);
-                };
+                if (App.AppStateManager is not null)
+                {
+                    App.AppStateManager.PropertyChanged += (_, e) =>
+                    {
+                        if (e.PropertyName != nameof(AppState.CurrentPage))
+                            return;
+
+                        var allow = IsWindowsImportPage();
+                        webView.DispatcherQueue?.TryEnqueue(() => WindowsFileDropHelper.SetAcceptFiles(allow));
+                    };
+                }
+                return;
             }
 
-            webView.DragEnter += (_, e) =>
+            var targets = new List<Microsoft.UI.Xaml.UIElement> { webView };
+            if (nativeWindow?.Content is Microsoft.UI.Xaml.UIElement rootElement &&
+                !ReferenceEquals(rootElement, webView))
             {
-                if (!IsImportPage() ||
-                    !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+                targets.Add(rootElement);
+            }
+
+            foreach (var target in targets)
+            {
+                target.AllowDrop = true;
+
+                target.DragEnter += (_, e) =>
                 {
-                    e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
+                    if (!IsWindowsImportPage() ||
+                        !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+                    {
+                        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
+                        e.Handled = true;
+                        return;
+                    }
+
+                    e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
                     e.Handled = true;
-                    return;
-                }
+                    _ = webView.CoreWebView2?.ExecuteScriptAsync("window.setImportDropzoneDragOver?.(true)");
+                };
 
-                e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
-                e.Handled = true;
-                _ = webView.CoreWebView2?.ExecuteScriptAsync("window.setImportDropzoneDragOver?.(true)");
-            };
-
-            webView.DragOver += (_, e) =>
-            {
-                if (!IsImportPage() ||
-                    !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+                target.DragOver += (_, e) =>
                 {
-                    e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
+                    if (!IsWindowsImportPage() ||
+                        !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+                    {
+                        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
+                        e.Handled = true;
+                        return;
+                    }
+
+                    e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
                     e.Handled = true;
-                    return;
-                }
+                };
 
-                e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
-                e.Handled = true;
-            };
+                target.DragLeave += (_, _) =>
+                {
+                    if (IsWindowsImportPage())
+                        _ = webView.CoreWebView2?.ExecuteScriptAsync("window.setImportDropzoneDragOver?.(false)");
+                };
 
-            webView.DragLeave += (_, _) =>
-            {
-                if (IsImportPage())
+                target.Drop += async (_, e) =>
+                {
+                    if (!IsWindowsImportPage() ||
+                        !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
+                    {
+                        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
+                        e.Handled = true;
+                        return;
+                    }
+
+                    e.Handled = true;
                     _ = webView.CoreWebView2?.ExecuteScriptAsync("window.setImportDropzoneDragOver?.(false)");
-            };
 
-            webView.Drop += async (_, e) =>
-            {
-                if (!IsImportPage() ||
-                    !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
-                {
-                    e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.None;
-                    e.Handled = true;
-                    return;
-                }
-
-                e.Handled = true;
-                _ = webView.CoreWebView2?.ExecuteScriptAsync("window.setImportDropzoneDragOver?.(false)");
-                string? droppedFilePath = null;
-                Func<Task<Stream>>? streamOpener = null;
-
-                var deferral = e.GetDeferral();
-                try
-                {
-                    var items = await e.DataView.GetStorageItemsAsync();
-                    var file = items.OfType<Windows.Storage.StorageFile>().FirstOrDefault();
-                    if (file is null)
+                    if ((DateTime.UtcNow - _lastDropHandledUtc).TotalMilliseconds < 500)
                         return;
+                    _lastDropHandledUtc = DateTime.UtcNow;
 
-                    if (!file.Name.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase))
+                    string? droppedFilePath = null;
+                    Func<Task<Stream>>? streamOpener = null;
+
+                    var deferral = e.GetDeferral();
+                    try
                     {
+                        var items = await e.DataView.GetStorageItemsAsync();
+                        var file = items.OfType<Windows.Storage.StorageFile>().FirstOrDefault();
+                        if (file is null)
+                            return;
+
+                        if (!file.Name.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase))
+                        {
+                            App.AppStateManager?.TriggerAlert(
+                                App.Localization?.Get("Common.Notice") ?? "提示",
+                                "请选择或拖入有效的 .pkg 数据包文件。");
+                            return;
+                        }
+
+                        droppedFilePath = file.Path;
+                        if (!string.IsNullOrEmpty(droppedFilePath))
+                        {
+                            var path = droppedFilePath;
+                            streamOpener = () => Task.FromResult<Stream>(File.OpenRead(path));
+                        }
+                        else
+                        {
+                            streamOpener = () => file.OpenStreamForReadAsync();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        App.LogManager?.Error("Windows 拖拽导入失败", ex);
                         App.AppStateManager?.TriggerAlert(
-                            App.Localization?.Get("Common.Notice") ?? "提示",
-                            "请选择或拖入有效的 .pkg 数据包文件。");
-                        return;
+                            App.Localization?.Get("Common.Error") ?? "错误",
+                            ex.Message);
+                    }
+                    finally
+                    {
+                        // 必须先完成拖放 Deferral 让系统结束 OLE 拖拽会话、消掉文件缩略图，再弹确认框
+                        deferral.Complete();
                     }
 
-                    droppedFilePath = file.Path;
-                    if (!string.IsNullOrEmpty(droppedFilePath))
+                    if (streamOpener is not null)
                     {
-                        var path = droppedFilePath;
-                        streamOpener = () => Task.FromResult<Stream>(File.OpenRead(path));
+                        var packageService = IPlatformApplication.Current?.Services.GetService<PackageService>();
+                        if (packageService is not null)
+                        {
+                            await Task.Delay(50);
+                            await packageService.ImportFromFileAsync(streamOpener);
+                        }
                     }
-                    else
-                    {
-                        streamOpener = () => file.OpenStreamForReadAsync();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    App.LogManager?.Error("Windows 拖拽导入失败", ex);
-                    App.AppStateManager?.TriggerAlert(
-                        App.Localization?.Get("Common.Error") ?? "错误",
-                        ex.Message);
-                }
-                finally
-                {
-                    // 必须先完成拖放 Deferral 让系统结束 OLE 拖拽会话、消掉文件缩略图，再弹确认框
-                    deferral.Complete();
-                }
+                };
+            }
+        }
 
-                if (streamOpener is not null)
-                {
-                    var packageService = IPlatformApplication.Current?.Services.GetService<PackageService>();
-                    if (packageService is not null)
-                    {
-                        await Task.Delay(50);
-                        await packageService.ImportFromFileAsync(streamOpener);
-                    }
-                }
+        /// <summary>
+        /// WebView2 原生文件拖拽兜底：当 Win10 下拖拽直接落到 Chromium 层时，
+        /// 前端通过 postMessageWithAdditionalObjects('import-drop', files) 传回 CoreWebView2File，
+        /// 这里直接取真实磁盘路径导入，不经过 InputFile 二次拷贝。
+        /// </summary>
+        private void RegisterWebViewFileDropFallback(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+        {
+            if (_webViewDropFallbackRegistered)
+                return;
+            _webViewDropFallbackRegistered = true;
+
+            core.WebMessageReceived += async (_, e) =>
+            {
+                if (!IsWindowsImportPage())
+                    return;
+
+                string? message = null;
+                try { message = e.TryGetWebMessageAsString(); } catch { return; }
+                if (!string.Equals(message, "import-drop", StringComparison.Ordinal))
+                    return;
+
+                if ((DateTime.UtcNow - _lastDropHandledUtc).TotalMilliseconds < 500)
+                    return;
+
+                var droppedFile = e.AdditionalObjects?
+                    .OfType<Microsoft.Web.WebView2.Core.CoreWebView2File>()
+                    .FirstOrDefault();
+                if (droppedFile is null || string.IsNullOrEmpty(droppedFile.Path))
+                    return;
+
+                await HandleDroppedFilePathAsync(droppedFile.Path);
             };
+        }
+
+        private async Task HandleDroppedFilePathAsync(string path)
+        {
+            if (!IsWindowsImportPage() || string.IsNullOrWhiteSpace(path))
+                return;
+
+            if ((DateTime.UtcNow - _lastDropHandledUtc).TotalMilliseconds < 500)
+                return;
+            _lastDropHandledUtc = DateTime.UtcNow;
+
+            if (!path.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase))
+            {
+                App.AppStateManager?.TriggerAlert(
+                    App.Localization?.Get("Common.Notice") ?? "提示",
+                    "请选择或拖入有效的 .pkg 数据包文件。");
+                return;
+            }
+
+            var packageService = IPlatformApplication.Current?.Services.GetService<PackageService>();
+            if (packageService is not null)
+            {
+                await Task.Delay(50);
+                await packageService.ImportFromFileAsync(() => Task.FromResult<Stream>(File.OpenRead(path)));
+            }
         }
 
         private void RegisterDragBridge(Microsoft.Web.WebView2.Core.CoreWebView2 core)
