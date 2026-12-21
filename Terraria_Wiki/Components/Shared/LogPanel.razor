@@ -69,7 +69,11 @@
     /// <summary>日志行 + 它在整个日志里的序号。</summary>
     private sealed record LogItem(int Index, string Raw);
 
-    private bool _isAutoScrolling = false; // 防止重入
+    private const int LogRefreshThrottleMs = 150;
+    private int _refreshLoopActive;
+    private volatile bool _pendingRefresh;
+    private volatile bool _disposed;
+    private readonly CancellationTokenSource _disposeCts = new();
 
     protected override void OnInitialized()
     {
@@ -202,24 +206,59 @@
         }
     }
 
-    private async void RefreshLog()
+    private void RefreshLog()
     {
-        // 如果正在处理中，跳过
-        if (_isAutoScrolling) return;
-        _isAutoScrolling = true;
+        if (_disposed) return;
 
-        await InvokeAsync(async () =>
+        // 标记有新日志待刷新；如果刷新循环已在跑，直接合并到下一拍（不重复读盘、不重复 IPC）
+        _pendingRefresh = true;
+        if (Interlocked.Exchange(ref _refreshLoopActive, 1) == 0)
         {
-            // 1. 告诉 Virtualize 数据变了
-            if (_virtualize != null)
-            {
-                await _virtualize.RefreshDataAsync();
-            }
-            StateHasChanged();
+            _ = RunRefreshLoopAsync();
+        }
+    }
 
-            await JSRuntime.InvokeVoidAsync("scrollToBottom", "log-container");
-        });
-        _isAutoScrolling = false;
+    private async Task RunRefreshLoopAsync()
+    {
+        try
+        {
+            while (!_disposed)
+            {
+                _pendingRefresh = false;
+
+                await InvokeAsync(async () =>
+                {
+                    if (_disposed) return;
+                    if (_virtualize != null)
+                        await _virtualize.RefreshDataAsync();
+
+                    StateHasChanged();
+                    await JSRuntime.InvokeVoidAsync("scrollToBottom", "log-container");
+                });
+
+                // 节流窗口：150ms 内涌入的所有新日志合并为下一次刷新，大幅降低读盘与回流开销
+                try
+                {
+                    await Task.Delay(LogRefreshThrottleMs, _disposeCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                if (!_pendingRefresh)
+                {
+                    Interlocked.Exchange(ref _refreshLoopActive, 0);
+                    // 释放锁前最后检查一次，避免极端并发下漏掉最后一条日志
+                    if (!_pendingRefresh || Interlocked.Exchange(ref _refreshLoopActive, 1) != 0)
+                        return;
+                }
+            }
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _refreshLoopActive, 0);
+        }
     }
 
     /// <summary>标题右侧"当前任务"的文本（没有任务时为空串）；标题栏也会截断，所以顺带给它做 tooltip。</summary>
@@ -264,8 +303,11 @@
 
     public void Dispose()
     {
+        _disposed = true;
+        _disposeCts.Cancel();
+        _disposeCts.Dispose();
         BackLayerCoordinator.Unregister(_backLayerId);
-        _ = JSRuntime.InvokeVoidAsync("swipeManagers.log-panel.dispose");
+        _ = JSRuntime.InvokeVoidAsync("disposeSwipeManager", "log-panel");
         App.LogManager.OnLogAdded -= RefreshLog;
         AppState.PropertyChanged -= OnAppStatePropertyChanged;
 

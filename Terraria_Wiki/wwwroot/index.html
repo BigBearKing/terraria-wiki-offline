@@ -440,31 +440,28 @@
             }
         };
 
+        window._scrollToBottomRaf = window._scrollToBottomRaf || {};
         window.scrollToBottom = (elementId) => {
-            var element = document.getElementById(elementId);
-            if (!element) return;
+            if (window._scrollToBottomRaf[elementId]) return;
+            window._scrollToBottomRaf[elementId] = window.requestAnimationFrame(() => {
+                delete window._scrollToBottomRaf[elementId];
+                var element = document.getElementById(elementId);
+                if (!element) return;
 
-            // 1. 计算当前距离底部的像素值
-            // 公式：总高度 - (卷去的高度 + 可视窗口高度)
-            var distanceToBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
-
-            var threshold = 100;
-
-            // 3. 只有当用户“就在底部附近”时，才自动滚动
-            if (distanceToBottom < threshold) {
-
-                // 立即滚动
-                element.scrollTop = element.scrollHeight;
-
-                // 针对 Virtualize 的延迟再次滚动 (防止 DOM 还没画完)
-                window.requestAnimationFrame(() => {
+                // 只有当用户“就在底部附近”时，才自动贴底
+                var distanceToBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+                if (distanceToBottom < 120) {
                     element.scrollTop = element.scrollHeight;
-                    setTimeout(() => {
-                        element.scrollTop = element.scrollHeight;
-                    }, 50);
-                });
+                }
+            });
+        };
+
+        window.disposeSwipeManager = (elementId) => {
+            var mgr = window.swipeManagers && window.swipeManagers[elementId];
+            if (mgr && typeof mgr.dispose === 'function') {
+                mgr.dispose();
             }
-        }
+        };
 
         // ===== 列表页标题头：跟着手指 1:1 收起 / 展开 =====
         // 不做"判方向 + 整块收起"，而是让标题头直接跟着滚动位移走：
@@ -647,7 +644,7 @@
             // 存入全局，方便 Blazor 在组件销毁时调用彻底清理内存
             window.swipeManagers[elementId] = {
                 dispose: () => {
-                    mediaQuery.removeEventListener('change', checkAndToggle);
+                    mqWidth.removeEventListener('change', checkAndToggle);
                     if (cleanupSwipeFn) cleanupSwipeFn();
                     delete window.swipeManagers[elementId];
                 }
