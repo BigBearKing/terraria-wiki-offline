@@ -301,6 +301,7 @@
     "DataService.Log.RetryingFailed": "[线程 {workerId}] 正在重试失败项目（第 {retry}/{_maxRetryAttempts} 次）：{line}",
     "DataService.Log.DownloadPagesStart": "开始下载页面，共 {totalCount} 个",
     "DataService.Log.PageCompleted": "[线程 {workerId}] 页面下载完成（{c}/{totalCount}）：{page.Title}",
+    "DataService.Log.PageSkipped": "[线程 {workerId}] 已跳过页面（{c}/{totalCount}）：{page.Title}",
     "DataService.Log.AllPagesCompleted": "所有页面均已下载完成",
     "DataService.Log.DownloadAssetsStart": "开始下载资源，共 {totalCount} 个",
     "DataService.Log.AssetCompleted": "[线程 {workerId}] 资源下载完成（{c}/{totalCount}）：{fileName}",

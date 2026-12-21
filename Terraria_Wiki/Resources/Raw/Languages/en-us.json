@@ -301,6 +301,7 @@
     "DataService.Log.RetryingFailed": "[Worker {workerId}] Retrying failed item ({retry}/{_maxRetryAttempts}): {line}",
     "DataService.Log.DownloadPagesStart": "Starting page download, {totalCount} total",
     "DataService.Log.PageCompleted": "[Worker {workerId}] Page downloaded ({c}/{totalCount}): {page.Title}",
+    "DataService.Log.PageSkipped": "[Worker {workerId}] Page skipped ({c}/{totalCount}): {page.Title}",
     "DataService.Log.AllPagesCompleted": "All pages have been downloaded",
     "DataService.Log.DownloadAssetsStart": "Starting asset download; {totalCount} total",
     "DataService.Log.AssetCompleted": "[Worker {workerId}] Asset downloaded ({c}/{totalCount}): {fileName}",

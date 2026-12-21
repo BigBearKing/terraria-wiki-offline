@@ -174,6 +174,9 @@ namespace Terraria_Wiki.Services
             task.CompletedResources = 0;
             task.TotalPages = 0;
             task.TotalResources = 0;
+            task.ResumePageLine = 0;
+            task.ResumeResourceLine = 0;
+            task.CompletedResourceLines = [];
             task.Phase = task.TaskType == AppTaskType.DownloadResources
                 ? AppTaskPhase.DownloadingResources
                 : AppTaskPhase.FetchingLists;
@@ -294,7 +297,13 @@ namespace Terraria_Wiki.Services
             // 8~10 个 worker 同时失败，一秒就能刷出几百行（实测一次断网 4.9 万行，
             // 系统日志还报了 "QUARANTINED DUE TO HIGH LOGGING VOLUME"）。
             // 这里只留一行"哪条 URL、什么原因"，堆栈对断网没有诊断价值。
-            if (!NetworkService.IsConnectivityFailure(ex) && await NetworkService.IsNetworkAvailableAsync(token))
+            bool networkAvailable = await NetworkService.IsNetworkAvailableAsync(token);
+            bool isConnectivityFailure = NetworkService.IsConnectivityFailure(ex);
+
+            // 网络在线且非连接类错误 → 正常重试；
+            // 网络在线但偶发 TLS 握手/连接重置（例如 CDN 10 并发抖动）→ 先允许正常重试 2 次，
+            // 第 3 次仍报连接类故障或系统明确离线时，才判定为断网并停止任务。
+            if (networkAvailable && (!isConnectivityFailure || retry <= 2))
             {
                 _log.Error(
                     _loc.Get("DataService.Log.RetryingFailed", workerId, retry, _maxRetryAttempts, item.Line),
@@ -515,6 +524,18 @@ namespace Terraria_Wiki.Services
 
         private async Task ExecuteUpdateAsync(AppTask task, CancellationToken cancellationToken)
         {
+            try
+            {
+                await ExecuteUpdateCoreAsync(task, cancellationToken);
+            }
+            catch (DownloadStoppedException)
+            {
+                _log.Info(_loc.Get("DataService.Log.DownloadStoppedNoNetwork"));
+            }
+        }
+
+        private async Task ExecuteUpdateCoreAsync(AppTask task, CancellationToken cancellationToken)
+        {
             var resourceListPath = _resListPath;
             if (task.Phase == AppTaskPhase.FetchingLists)
             {
@@ -536,6 +557,9 @@ namespace Terraria_Wiki.Services
 
                 _totalPages = task.TotalPages = updateCount;
                 _completedPages = task.CompletedPages = 0;
+                task.ResumePageLine = 0;
+                task.ResumeResourceLine = 0;
+                task.CompletedResourceLines = [];
                 task.Phase = AppTaskPhase.DownloadingPages;
                 await SaveAppTaskAsync();
             }
@@ -558,20 +582,29 @@ namespace Terraria_Wiki.Services
 
             if (task.Phase == AppTaskPhase.DownloadingResources)
             {
-                if (task.TotalResources == 0)
-                    task.TotalResources = CountLines(_updateResListPath);
-                _totalResources = task.TotalResources;
-                _completedResources = task.CompletedResources;
-                await DownloadResourcesBatchAsync(_updateResListPath, _failedResListPath, _resConcurrency, cancellationToken: cancellationToken);
+                if (FileHelper.IsFileValid(_updateResListPath) || FileHelper.IsFileValid(_tempResListPath))
+                {
+                    if (task.TotalResources == 0)
+                        task.TotalResources = CountLines(_updateResListPath);
+                    _totalResources = task.TotalResources;
+                    _completedResources = task.CompletedResources;
+                    await DownloadResourcesBatchAsync(_updateResListPath, _failedResListPath, _resConcurrency, cancellationToken: cancellationToken);
+                }
             }
 
             task.Phase = AppTaskPhase.PostProcessing;
             await SaveAppTaskAsync();
-            await FileHelper.AppendFileAsync(_updateResListPath, resourceListPath);
-                string tempFile = Path.Combine(_currentDataDir, $"temp_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-            FileHelper.RemoveDuplicatesOptimized(resourceListPath, tempFile);
-            File.Delete(resourceListPath);
-            File.Move(tempFile, resourceListPath, true);
+            if (FileHelper.IsFileValid(_updateResListPath))
+            {
+                await FileHelper.AppendFileAsync(_updateResListPath, resourceListPath);
+                if (File.Exists(resourceListPath))
+                {
+                    string tempFile = Path.Combine(_currentDataDir, $"temp_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+                    FileHelper.RemoveDuplicatesOptimized(resourceListPath, tempFile);
+                    File.Delete(resourceListPath);
+                    File.Move(tempFile, resourceListPath, true);
+                }
+            }
             var book = App.AppStateManager.ActiveWikiBook;
             book.UpdateTime = DateTime.Now;
             await App.ManagerDb.SaveItemAsync(book);
@@ -849,9 +882,20 @@ namespace Terraria_Wiki.Services
                 Directory.Delete(_currentDataDir, true);
         }
 
+        /// <summary>
+        /// 灰机 Wiki 的 api.php 已启用付费/审批门禁（huiji-gate-denied / huiji-gate-ui），
+        /// 但普通 HTML 网页（特殊:所有页面、词条页）可匿名直接获取，因此直接走 HTML 抓取。
+        /// </summary>
+        private bool ShouldUseHtmlScraping() =>
+            (!string.IsNullOrEmpty(_baseUrl) && _baseUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrEmpty(_baseApiUrl) && _baseApiUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase));
+
         // ================= 核心功能 1: 获取页面清单 =================
         private async Task<int> FetchWikiPagesListAsync(CancellationToken cancellationToken = default)
         {
+            if (ShouldUseHtmlScraping())
+                return await FetchWikiPagesListViaHtmlAsync(cancellationToken);
+
             _log.Info(_loc.Get("DataService.Log.FetchingPageList"));
             await UpdateListProgressAsync(0.5, 0);
             var writer = new BatchLineWriter(_pageListPath, 200);
@@ -914,6 +958,138 @@ namespace Terraria_Wiki.Services
                     catch (Exception e) when (!cancellationToken.IsCancellationRequested &&
                                                (e is HttpRequestException or TaskCanceledException))
                     {
+                        if (++retryCount > _maxRetryAttempts) throw;
+                        _log.Error(
+                            _loc.Get("DataService.Log.RequestFailedRetrying", retryCount, _maxRetryAttempts),
+                            e);
+                        await Task.Delay(1000, cancellationToken);
+                    }
+                }
+            }
+
+            writer.Flush();
+            await UpdateListProgressAsync(1, pagesCount);
+            _log.Success(_loc.Get("DataService.Log.FetchCompleted", pagesCount));
+
+            return pagesCount;
+        }
+
+        /// <summary>
+        /// 通过抓取 MediaWiki 的 <c>Special:AllPages</c> HTML 页面翻页获取页面清单（不依赖 api.php）。
+        /// </summary>
+        private async Task<int> FetchWikiPagesListViaHtmlAsync(CancellationToken cancellationToken = default)
+        {
+            _log.Info(_loc.Get("DataService.Log.FetchingPageList"));
+            await UpdateListProgressAsync(0.5, 0);
+            using var writer = new BatchLineWriter(_pageListPath, 200);
+            int pagesCount = 0;
+            bool firstBatch = true;
+            bool useTls = App.AppStateManager?.ActiveWikiBook?.UseTls == true;
+            string listTimestamp = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+            var seenTitles = new HashSet<string>(StringComparer.Ordinal);
+
+            var namespaceQueue = new Queue<int>();
+            namespaceQueue.Enqueue(_mainNamespace);
+            foreach (var ns in _additionalNamespaces)
+                namespaceQueue.Enqueue(ns);
+
+            while (namespaceQueue.Count > 0)
+            {
+                int currentNs = namespaceQueue.Dequeue();
+                string? currentUrl = $"{_baseUrl.TrimEnd('/')}/wiki/Special:AllPages?namespace={currentNs}&hideredirects=1";
+                var visitedUrls = new HashSet<string>(StringComparer.Ordinal);
+                int retryCount = 0;
+
+                while (!string.IsNullOrEmpty(currentUrl))
+                {
+                    if (!visitedUrls.Add(currentUrl))
+                        break;
+
+                    _log.Info(_loc.Get("DataService.Log.PagesFetched", pagesCount));
+
+                    try
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string html = await NetworkService.GetStringAsync(currentUrl, useTls: useTls, cancellationToken: cancellationToken);
+                        retryCount = 0;
+
+                        var (titles, nextRelativeUrl) = await Task.Run(() =>
+                        {
+                            var doc = new HtmlDocument();
+                            doc.LoadHtml(html);
+
+                            var extracted = new List<string>();
+                            var linkNodes = doc.DocumentNode.SelectNodes("//div[@class='mw-allpages-body']//li/a");
+                            if (linkNodes is not null)
+                            {
+                                foreach (var a in linkNodes)
+                                {
+                                    var title = HtmlEntity.DeEntitize(a.GetAttributeValue("title", a.InnerText)).Trim();
+                                    if (!string.IsNullOrEmpty(title))
+                                        extracted.Add(title);
+                                }
+                            }
+
+                            string? nextHref = null;
+                            var navLinks = doc.DocumentNode.SelectNodes("//div[@class='mw-allpages-nav']//a");
+                            if (navLinks is not null)
+                            {
+                                foreach (var nav in navLinks)
+                                {
+                                    var text = HtmlEntity.DeEntitize(nav.InnerText);
+                                    if (text.Contains("下一页", StringComparison.Ordinal) ||
+                                        text.Contains("Next page", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        var href = HtmlEntity.DeEntitize(nav.GetAttributeValue("href", string.Empty));
+                                        if (!string.IsNullOrEmpty(href))
+                                        {
+                                            nextHref = href;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+
+                            return (extracted, nextHref);
+                        }, cancellationToken);
+
+                        int batchCount = 0;
+                        foreach (var title in titles)
+                        {
+                            if (seenTitles.Add(title))
+                            {
+                                writer.Add($"{title}|{listTimestamp}");
+                                pagesCount++;
+                                batchCount++;
+                            }
+                        }
+
+                        if (firstBatch && batchCount > 0)
+                        {
+                            firstBatch = false;
+                            _log.Info(_loc.Get("DataService.Log.FirstBatchSize", batchCount));
+                        }
+
+                        await UpdateListProgressAsync(
+                            0.5 + 0.49 * (1 - 1d / (pagesCount + 1)),
+                            pagesCount);
+
+                        if (string.IsNullOrEmpty(nextRelativeUrl))
+                        {
+                            currentUrl = null;
+                        }
+                        else
+                        {
+                            currentUrl = nextRelativeUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                                ? nextRelativeUrl
+                                : _baseUrl.TrimEnd('/') + (nextRelativeUrl.StartsWith('/') ? nextRelativeUrl : "/" + nextRelativeUrl);
+                            await Task.Delay(300, cancellationToken);
+                        }
+                    }
+                    catch (Exception e) when (!cancellationToken.IsCancellationRequested &&
+                                               (e is HttpRequestException or TaskCanceledException))
+                    {
+                        visitedUrls.Remove(currentUrl);
                         if (++retryCount > _maxRetryAttempts) throw;
                         _log.Error(
                             _loc.Get("DataService.Log.RequestFailedRetrying", retryCount, _maxRetryAttempts),
@@ -1061,9 +1237,10 @@ namespace Terraria_Wiki.Services
                     return;
                 }
                 var page = new PageInfo { Title = parts[0], LastModified = DateTime.Parse(parts[1]) };
+                bool downloaded = false;
                 try
                 {
-                    await DownloadAndSavePageToDbAsync(page, writer, localLastModified, token);
+                    downloaded = await DownloadAndSavePageToDbAsync(page, writer, localLastModified, token);
                     item.Complete();
                     processed = true;
                 }
@@ -1073,7 +1250,7 @@ namespace Terraria_Wiki.Services
                     {
                         await MarkPageCompletedAsync();
                         _log.Info(_loc.Get(
-                            "DataService.Log.PageCompleted",
+                            downloaded ? "DataService.Log.PageCompleted" : "DataService.Log.PageSkipped",
                             workerId,
                             provider.CompletedItemCount,
                             totalCount,
@@ -1239,33 +1416,80 @@ namespace Terraria_Wiki.Services
 
         // ================= 具体的处理逻辑 =================
 
-        private async Task DownloadAndSavePageToDbAsync(
+        private async Task<bool> DownloadAndSavePageToDbAsync(
             PageInfo pageInfo,
             BatchLineWriter writer,
             IReadOnlyDictionary<string, DateTime>? localLastModified = null,
             CancellationToken cancellationToken = default)
         {
             // 如果本地已存在该页面且最后修改时间一致，则跳过下载（优先走预载的内存字典）
+            DateTime? existingLastModified = null;
             if (localLastModified != null)
             {
-                if (localLastModified.TryGetValue(pageInfo.Title, out var existingModified) &&
-                    existingModified == pageInfo.LastModified)
+                if (localLastModified.TryGetValue(pageInfo.Title, out var existingModified))
                 {
-                    return;
+                    existingLastModified = existingModified;
+                    if (existingModified == pageInfo.LastModified)
+                        return false;
                 }
             }
             else if (await App.ContentDb.ItemExistsAsync<WikiPage>(pageInfo.Title))
             {
                 var existingPage = await App.ContentDb.GetItemAsync<WikiPage>(pageInfo.Title);
+                existingLastModified = existingPage.LastModified;
                 if (existingPage.LastModified == pageInfo.LastModified)
                 {
-                    return;
+                    return false;
                 }
             }
 
             // ★ 标题必须转义：Wiki 标题里带 & 的（例如 Thorium 的 "Song of Ice & Fire"）不转义会把查询串切断——
             //   服务端只收到 page=Song of Ice，返回 missingtitle、响应里没有 <text> 节点，这页就永远下不下来。
             bool useTls = App.AppStateManager?.ActiveWikiBook?.UseTls == true;
+
+            if (ShouldUseHtmlScraping())
+            {
+                var webUrl = BuildWikiPageUrl(pageInfo.Title);
+                var response = await NetworkService.GetBytesResponseAsync(
+                    webUrl,
+                    useTls: useTls,
+                    ifModifiedSince: existingLastModified,
+                    cancellationToken: cancellationToken);
+
+                // 未修改（304）：跳过正文解析、图片提取与写库，连带避免未改动页面的图片进入更新列表
+                if (response.StatusCode == HttpStatusCode.NotModified)
+                    return false;
+
+                var pageHtml = Encoding.UTF8.GetString(response.Data);
+                var htmlParsed = await Task.Run<(string? CleanHtml, string? PlainText)>(() =>
+                {
+                    var contentHtml = ExtractMainContentHtml(pageHtml);
+                    if (string.IsNullOrEmpty(contentHtml))
+                        return (null, null);
+
+                    var (cleanHtml, plainText) = ParseCleanPageHtml(contentHtml, writer);
+                    return (cleanHtml, plainText);
+                }, cancellationToken);
+
+                if (htmlParsed.CleanHtml is null)
+                {
+                    throw new HttpRequestException(
+                        $"页面不存在或未找到正文节点：{pageInfo.Title}",
+                        null,
+                        HttpStatusCode.NotFound);
+                }
+
+                var htmlWikiPage = new WikiPage
+                {
+                    Title = pageInfo.Title,
+                    Content = htmlParsed.CleanHtml,
+                    LastModified = response.LastModified ?? pageInfo.LastModified
+                };
+                await App.ContentDb.SavePageAndSearchIndexAsync(htmlWikiPage, htmlParsed.PlainText);
+                AppService.InvalidatePageCache(pageInfo.Title);
+                return true;
+            }
+
             var pageUrl = _baseApiUrl + $"?action=parse&page={Uri.EscapeDataString(pageInfo.Title)}&prop=text&format=xml";
 
             string xml = await NetworkService.GetStringAsync(pageUrl, useTls: useTls, cancellationToken: cancellationToken);
@@ -1351,7 +1575,7 @@ namespace Terraria_Wiki.Services
             };
             await App.ContentDb.SavePageAndSearchIndexAsync(wikiPage, parsed.PlainText);
             AppService.InvalidatePageCache(pageInfo.Title);
-
+            return true;
         }
 
         private (string CleanHtml, string PlainText) ParseCleanPageHtml(string html, BatchLineWriter writer)
@@ -1368,9 +1592,21 @@ namespace Terraria_Wiki.Services
             return (contentNode.OuterHtml, ExtractSearchableText(contentNode));
         }
 
+        private static string? ExtractMainContentHtml(string pageHtml)
+        {
+            var pageDoc = new HtmlDocument();
+            pageDoc.LoadHtml(pageHtml);
+            var parserNode = pageDoc.DocumentNode.SelectSingleNode(
+                "//div[@id='mw-content-text']//div[contains(concat(' ', @class, ' '), ' mw-parser-output ')]")
+                ?? pageDoc.DocumentNode.SelectSingleNode("//div[contains(concat(' ', @class, ' '), ' mw-parser-output ')]");
+            return parserNode?.OuterHtml;
+        }
+
         private string BuildWikiPageUrl(string title)
         {
-            var encodedTitle = Uri.EscapeDataString(title.Replace(' ', '_'));
+            var encodedTitle = string.Join(
+                "/",
+                title.Replace(' ', '_').Split('/').Select(Uri.EscapeDataString));
             if (!string.IsNullOrEmpty(_baseApiUrl) &&
                 _baseApiUrl.EndsWith("/api.php", StringComparison.OrdinalIgnoreCase))
             {

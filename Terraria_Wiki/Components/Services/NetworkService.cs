@@ -528,9 +528,16 @@ public static class NetworkService
         if (headers is null)
             return null;
 
-        return headers.TryGetValue(name, out var values) && values.Count > 0
-            ? values[0]
-            : null;
+        if (headers.TryGetValue(name, out var values) && values.Count > 0)
+            return values[0];
+
+        foreach (var kv in headers)
+        {
+            if (kv.Key.Equals(name, StringComparison.OrdinalIgnoreCase) && kv.Value is { Count: > 0 })
+                return kv.Value[0];
+        }
+
+        return null;
     }
 
     private static DateTime? ParseLastModified(string? value)
