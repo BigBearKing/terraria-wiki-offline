@@ -51,6 +51,26 @@ public static class AndroidPermissionService
         IsGranted(AndroidPermissionType.Notifications) &&
         IsGranted(AndroidPermissionType.Background);
 
+    public static bool IsOverlayGranted()
+    {
+        if (Build.VERSION.SdkInt < BuildVersionCodes.M)
+            return true;
+
+        return Settings.CanDrawOverlays(AndroidApplication.Context);
+    }
+
+    public static void RequestOverlayPermission()
+    {
+        if (IsOverlayGranted())
+            return;
+
+        var intent = new Intent(
+            Settings.ActionManageOverlayPermission,
+            Android.Net.Uri.Parse($"package:{AndroidApplication.Context.PackageName}"));
+        intent.AddFlags(ActivityFlags.NewTask);
+        AndroidApplication.Context.StartActivity(intent);
+    }
+
     public static void OpenAppSettings()
     {
         var intent = new Intent(Settings.ActionApplicationDetailsSettings);

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 仅在 Android 12+ (API 31+) 覆写 MAUI 默认启动主题：
+         保留 maui_splash=true 供 MauiAppCompatActivity 启动后切回主主题，
+         将 windowSplashScreenAnimatedIcon 改为单层透明底图标 @drawable/splash_icon。 -->
+    <style name="Maui.SplashTheme" parent="Maui.MainTheme.NoActionBar">
+        <item name="maui_splash">true</item>
+        <item name="android:windowBackground">@drawable/maui_splash</item>
+        <item name="android:windowSplashScreenBackground">@color/maui_splash_color</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
+</resources>

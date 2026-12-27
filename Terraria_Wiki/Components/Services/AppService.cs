@@ -243,7 +243,7 @@ namespace Terraria_Wiki.Services
         /// 虚拟主机 /_page/&lt;title&gt; 直传端点：单次请求完成「查重定向 + 拆锚点 + 读正文 + 同步状态」，
         /// 响应格式为「首行短 JSON 元数据 + \n + 原始未转义 UTF-8 HTML」，彻底绕开 Blazor IPC 与 JSON 大字符串转义。
         /// </summary>
-        internal static async Task<byte[]?> ServeVirtualHostPageAsync(string rawInput)
+        internal static async Task<byte[]?> ServeVirtualHostPageAsync(string rawInput, bool syncMainState = true)
         {
             if (string.IsNullOrWhiteSpace(rawInput))
                 return null;
@@ -264,19 +264,25 @@ namespace Terraria_Wiki.Services
             var page = await GetCachedPageAsync(targetTitle, cacheKey);
             if (page == null)
             {
-                MainThread.BeginInvokeOnMainThread(() =>
-                    App.AppStateManager.TriggerAlert(
-                        App.Localization!.Get("Common.Notice"),
-                        App.Localization!.Get("AppService.PageNotFound")));
+                if (syncMainState)
+                {
+                    MainThread.BeginInvokeOnMainThread(() =>
+                        App.AppStateManager.TriggerAlert(
+                            App.Localization!.Get("Common.Notice"),
+                            App.Localization!.Get("AppService.PageNotFound")));
+                }
                 return null;
             }
 
             var lastModified = page.LastModified.ToString(App.Localization!.Get("AppService.DateFormat"));
-            App.AppStateManager.CurrentWikiPage = page.Title;
+            if (syncMainState)
+            {
+                App.AppStateManager.CurrentWikiPage = page.Title;
 
-            var activeTab = App.AppStateManager.GetActiveTab();
-            if (activeTab != null)
-                activeTab.CurrentPage = new PageViewInfo { Title = page.Title, Position = 0 };
+                var activeTab = App.AppStateManager.GetActiveTab();
+                if (activeTab != null)
+                    activeTab.CurrentPage = new PageViewInfo { Title = page.Title, Position = 0 };
+            }
 
             if (page.Title != App.AppStateManager.ActiveWikiBook?.DefaultPageTitle)
                 Task.Run(async () => await SaveToHistoryAsync(page.Title));

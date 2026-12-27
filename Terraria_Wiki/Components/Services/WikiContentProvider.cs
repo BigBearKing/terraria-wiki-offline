@@ -100,14 +100,14 @@ namespace Terraria_Wiki.Services
         /// WebView 拦截侧拿到的 request.Uri 本身就是解码后的。
         /// 找不到返回 null（404）；取内容过程出错抛异常，由调用方决定如何记录与响应。
         /// </summary>
-        public async Task<WikiContentResponse?> GetAsync(string path)
+        public async Task<WikiContentResponse?> GetAsync(string path, bool syncMainState = true)
         {
             // /_page/<encodedTitle> 是动态词条直传端点：自带 AppService._pageCache 缓存，
             // 且每次访问需要同步当前页状态/历史，不能走静态资源缓存。
             if (path.StartsWith("/_page/", StringComparison.OrdinalIgnoreCase))
             {
                 var rawTitle = Uri.UnescapeDataString(path.Substring("/_page/".Length));
-                var body = await AppService.ServeVirtualHostPageAsync(rawTitle);
+                var body = await AppService.ServeVirtualHostPageAsync(rawTitle, syncMainState);
                 if (body is null)
                     return null;
                 return new WikiContentResponse(body, "text/plain; charset=utf-8", $"\"page:{body.Length:x}\"", "no-store");

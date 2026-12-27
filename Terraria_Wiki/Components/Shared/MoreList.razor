@@ -32,8 +32,8 @@
                     </div>
                 </div>
             }
-            @* 悬浮窗：只做 Windows（主窗口收缩后只留 wiki 视图 + 顶部小条） *@
-            @if (AppState.IsWindows)
+            @* 悬浮窗：Windows（主窗口收缩为小条/圆球）与 Android（系统原生悬浮球/迷你百科窗） *@
+            @if (AppState.IsWindows || OperatingSystem.IsAndroid())
             {
                 <div class="action-item">
                     <IconButton Size="@ActionsSize" Icon="floating-window" IconSize="24"
@@ -200,10 +200,10 @@
         AppState.IsPinned = isPinned;
     }
 
-    // ===== 悬浮窗（仅 Windows）=====
-    // 开启后主窗口隐藏、桌面上只剩一个图标球；点球则主窗口以"小条"形态出现。
-    // 小条形态下主窗口是显示的，所以这个按钮可以作为"球 ↔ 小条"的切换入口。
-    private void ToggleFloatingSearch()
+    // ===== 悬浮窗（Windows / Android）=====
+    // Windows：开启后主窗口隐藏、桌面上只剩一个图标球；点球则主窗口以"小条"形态出现。
+    // Android：开启后启动前台悬浮窗服务并把主应用退到后台，方便在游戏上层直接悬浮查阅。
+    private async Task ToggleFloatingSearch()
     {
         bool isOpen;
         bool barActive;
@@ -225,6 +225,37 @@
         else
         {
             isOpen = FloatingWindow.Open();
+            barActive = false;
+        }
+#elif ANDROID
+        if (Terraria_Wiki.Platforms.Android.FloatingWikiService.IsRunning)
+        {
+            Terraria_Wiki.Platforms.Android.FloatingWikiService.Stop(global::Android.App.Application.Context);
+            isOpen = false;
+            barActive = false;
+        }
+        else
+        {
+            if (!Terraria_Wiki.Services.AndroidPermissionService.IsOverlayGranted())
+            {
+                var page = Application.Current?.Windows.FirstOrDefault()?.Page;
+                if (page is not null)
+                {
+                    bool goSettings = await page.DisplayAlertAsync(
+                        App.Localization!.Get("Common.Notice"),
+                        App.Localization!.Get("FloatingWiki.PermissionPrompt"),
+                        App.Localization!.Get("Common.OK"),
+                        App.Localization!.Get("Common.Cancel"));
+                    if (goSettings)
+                        Terraria_Wiki.Services.AndroidPermissionService.RequestOverlayPermission();
+                }
+                CloseMoreList();
+                return;
+            }
+
+            Terraria_Wiki.Platforms.Android.FloatingWikiService.Start(global::Android.App.Application.Context);
+            Platform.CurrentActivity?.MoveTaskToBack(true);
+            isOpen = true;
             barActive = false;
         }
 #else

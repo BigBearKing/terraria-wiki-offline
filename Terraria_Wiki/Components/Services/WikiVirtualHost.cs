@@ -377,29 +377,31 @@ namespace Terraria_Wiki.Services
         ///   整体替换会把 Blazor 打断（表现是宿主页白屏或 DotNet 对象不存在），
         ///   所以这里把原 client 保存下来，只在 wiki.local 上插手，其它回调全部转交。
         /// </summary>
-        public bool TryRegisterAndroid(Android.Webkit.WebView? webView)
+        public bool TryRegisterAndroid(Android.Webkit.WebView? webView, bool syncMainState = true)
         {
             if (webView is null)
                 return false;
 
-            if (_androidReady)
-                return true;
-
             try
             {
                 var inner = webView.WebViewClient;
-                webView.SetWebViewClient(new WikiWebViewClient(inner, _content, _log));
+                if (inner is WikiWebViewClient)
+                    return true;
 
+                webView.SetWebViewClient(new WikiWebViewClient(inner, _content, _log, syncMainState));
+
+                var wasReady = _androidReady;
                 _androidReady = true;
                 // 同 Windows：成功挂载是正常路径，不写用户可见日志；失败才记（见 catch）。
-                ContentBaseChanged?.Invoke();
+                if (!wasReady)
+                    ContentBaseChanged?.Invoke();
                 return true;
             }
             catch (Exception ex)
             {
-                _androidReady = false;
                 _log.Error($"[VHost] 挂载虚拟主机 {Host} 失败 —— R4 之后没有 HTTP 回退路径，iframe 内容将无法加载", ex);
-                ContentBaseChanged?.Invoke();
+                if (!_androidReady)
+                    ContentBaseChanged?.Invoke();
                 return false;
             }
         }
@@ -410,13 +412,15 @@ namespace Terraria_Wiki.Services
             private readonly Android.Webkit.WebViewClient? _inner;
             private readonly WikiContentProvider _content;
             private readonly LogService _log;
+            private readonly bool _syncMainState;
 
             public WikiWebViewClient(
-                Android.Webkit.WebViewClient? inner, WikiContentProvider content, LogService log)
+                Android.Webkit.WebViewClient? inner, WikiContentProvider content, LogService log, bool syncMainState)
             {
                 _inner = inner;
                 _content = content;
                 _log = log;
+                _syncMainState = syncMainState;
             }
 
             public override Android.Webkit.WebResourceResponse? ShouldInterceptRequest(
@@ -433,7 +437,6 @@ namespace Terraria_Wiki.Services
                 }
 
                 var contentPath = ToContentPath(parsed.AbsolutePath);
-                var ifNoneMatch = GetHeader(request!, "If-None-Match");
                 var rangeHeader = GetHeader(request!, "Range");
 
                 WikiContentResponse? content;
@@ -446,7 +449,7 @@ namespace Terraria_Wiki.Services
                     //      并发调用本来就安全，不需要在外面再串行化。
                     //   ★ 之前用"专用单线程队列"处理，结果 1134 张图变成 1134 次串行排队，
                     //     页面长时间卡住、还被拖崩过渲染进程 —— 那个设计是错的，已移除。
-                    content = _content.GetAsync(contentPath).GetAwaiter().GetResult();
+                    content = _content.GetAsync(contentPath, _syncMainState).GetAwaiter().GetResult();
                 }
                 catch (Exception ex)
                 {
@@ -478,17 +481,11 @@ namespace Terraria_Wiki.Services
                     ["Content-Length"] = content.Body.Length.ToString()
                 };
 
-                // ★ 条件请求：命中就回 304（不带 body）。
-                //   没有这一步时，`Cache-Control: no-cache` 的资源每次切页都要把整张图重新传一遍，
-                //   上百张图加起来就是"切换页面有点慢"。
-                if (!string.IsNullOrEmpty(ifNoneMatch) &&
-                    string.Equals(ifNoneMatch, content.ETag, StringComparison.Ordinal))
-                {
-                    headers["Content-Length"] = "0";
-                    return new Android.Webkit.WebResourceResponse(
-                        content.ContentType, null, 304, "Not Modified", headers,
-                        new MemoryStream(Array.Empty<byte>(), writable: false));
-                }
+                // ★ 不能在 Android WebResourceResponse 里返回 304：
+                //   AOSP 的 WebResourceResponse.setStatusCodeAndReasonPhrase 明确禁止 [300, 399]
+                //   状态码，传入 304 会直接抛 IllegalArgumentException("statusCode can't be in the [300, 399] range.")
+                //   导致进程闪退（主 WebView 与悬浮窗 WebView 共享 HTTP 缓存，一旦命中 If-None-Match 必崩）。
+                //   本地内容已由 WikiContentProvider 内存/本地库直出，直接回 200 即可。
 
                 // ★ 分片请求：Android WebView 的 <audio>/<video> 管线常带 Range 请求头；
                 //   若无视 Range 直接回 200 整包，部分机型/内核的媒体解码器会报错或无法播放。

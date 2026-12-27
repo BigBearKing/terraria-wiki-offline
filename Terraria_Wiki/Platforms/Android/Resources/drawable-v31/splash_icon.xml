@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (API 31+) 启动页图标：
+     MAUI 默认把带实心底色的双层嵌套 layer-list (@drawable/maui_splash) 传给
+     windowSplashScreenAnimatedIcon，在小米 MIUI / 澎湃 OS 上容易只渲染出棕色纯色底而丢掉图标。
+     这里改用单层透明底 inset 直接包裹 @drawable/appicon，同时留出 25% 安全边距避免被中心圆形遮罩裁切。 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+       android:drawable="@drawable/appicon"
+       android:inset="25%" />
