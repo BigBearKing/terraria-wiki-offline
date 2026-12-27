@@ -2,7 +2,7 @@
     position: fixed;
     top: calc(var(--header-height) + 4px);
     right: calc(10px + var(--safe-area-right));
-    z-index: 1003;
+    z-index: var(--z-more-list);
     display: flex;
     flex-direction: column;
     width: min(320px, calc(100vw - 32px));

@@ -1,4 +1,6 @@
-@* 统一遮罩层组件：半透明/透明遮罩、淡入淡出、点击关闭（或放行点击） *@
+@* 统一遮罩层组件：半透明/透明遮罩、淡入淡出、点击关闭（或放行点击）。
+   返回键优先级直接跟随 ZIndex（见 UiLayers）：谁在视觉最上层，按返回键就先关谁。 *@
+@using System.ComponentModel
 @implements IDisposable
 <div class="app-mask @(Show ? "show" : "") @(Locked ? "locked" : "") @(Transparent ? "transparent" : "") @(FromHeader ? "from-header" : "") @(NarrowOnly ? "narrow-only" : "")"
      style="z-index: @ZIndex;"
@@ -23,15 +25,12 @@
     /// <summary>
     /// 仅在窄屏显示（宽 ≤768，等价 AppState.IsSmallScreen）；又宽又高、以及"宽而矮"都不显示。
     /// 用于侧边栏抽屉这类"只有窄屏才浮在内容之上、需要点空白处关闭"的场景，对应 .narrow-only。
-    /// 注意不要与 IsMobile（平台）混淆。
+    /// 宽屏下同时不注册返回键拦截，避免平板/宽屏按返回键误收常驻侧边栏。
     /// </summary>
     [Parameter] public bool NarrowOnly { get; set; }
 
-    /// <summary>层级（默认 900）</summary>
-    [Parameter] public int ZIndex { get; set; } = 900;
-
-    /// <summary>返回键层级；未指定时使用遮罩层级。</summary>
-    [Parameter] public int? BackPriority { get; set; }
+    /// <summary>层级（同时作为返回键关闭优先级，建议统一使用 <see cref="UiLayers"/> 常量）。</summary>
+    [Parameter] public int ZIndex { get; set; } = UiLayers.DropdownMask;
 
     /// <summary>点击遮罩时回调（用于关闭对应面板）</summary>
     [Parameter] public EventCallback OnClick { get; set; }
@@ -47,14 +46,33 @@
 
     private readonly Guid _backLayerId = Guid.NewGuid();
 
+    protected override void OnInitialized()
+    {
+        AppState.PropertyChanged += OnAppStatePropertyChanged;
+    }
+
     protected override void OnParametersSet()
     {
-        if (Show && !Locked)
+        SyncBackRegistration();
+    }
+
+    private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (NarrowOnly && e.PropertyName == nameof(AppState.IsSmallScreen))
+        {
+            SyncBackRegistration();
+        }
+    }
+
+    private void SyncBackRegistration()
+    {
+        bool active = Show && !Locked && (!NarrowOnly || AppState.IsSmallScreen);
+        if (active)
         {
             BackLayerCoordinator.Register(
                 _backLayerId,
-                BackPriority ?? ZIndex,
-                () => _ = OnClick.InvokeAsync());
+                ZIndex,
+                () => _ = InvokeAsync(() => OnClick.InvokeAsync()));
         }
         else
         {
@@ -62,5 +80,9 @@
         }
     }
 
-    public void Dispose() => BackLayerCoordinator.Unregister(_backLayerId);
+    public void Dispose()
+    {
+        AppState.PropertyChanged -= OnAppStatePropertyChanged;
+        BackLayerCoordinator.Unregister(_backLayerId);
+    }
 }

@@ -12,7 +12,7 @@
     background: var(--bg-color);
     box-shadow: 0 8px 24px rgba(0,0,0,0.12);
     border-radius: 8px;
-    z-index: 999; /* 必须比遮罩层高 */
+    z-index: var(--z-search-panel); /* 必须比遮罩层高 */
 }
 
 /* --- 下面是内部元素的排版 --- */

@@ -11,7 +11,7 @@
 
 .custom-select-trigger {
     position: relative;
-    z-index: 995;
+    z-index: var(--z-dropdown-trigger);
     container-type: inline-size;
     display: flex;
     align-items: center;
@@ -54,7 +54,7 @@
 
 .custom-select-menu {
     position: absolute;
-    z-index: 998;
+    z-index: var(--z-dropdown-menu);
     top: calc(100% + 6px);
     right: 0;
     left: auto;

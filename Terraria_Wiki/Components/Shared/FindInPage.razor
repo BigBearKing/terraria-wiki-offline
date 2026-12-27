@@ -13,15 +13,19 @@
 *@
 
 @code {
+    private readonly Guid _backLayerId = Guid.NewGuid();
+
     protected override void OnInitialized()
     {
         AppState.PropertyChanged += OnAppStateChanged;
+        SyncBackRegistration();
     }
 
     private void OnAppStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(AppState.FindInPageOpen)) return;
 
+        SyncBackRegistration();
         if (AppState.FindInPageOpen)
         {
             AppState.FindInPageQuery = string.Empty;
@@ -32,8 +36,24 @@
         }
     }
 
+    private void SyncBackRegistration()
+    {
+        if (AppState.FindInPageOpen)
+        {
+            BackLayerCoordinator.Register(
+                _backLayerId,
+                UiLayers.NativeFindPanel,
+                () => AppState.FindInPageOpen = false);
+        }
+        else
+        {
+            BackLayerCoordinator.Unregister(_backLayerId);
+        }
+    }
+
     public void Dispose()
     {
         AppState.PropertyChanged -= OnAppStateChanged;
+        BackLayerCoordinator.Unregister(_backLayerId);
     }
 }

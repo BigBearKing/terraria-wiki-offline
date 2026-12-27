@@ -123,7 +123,7 @@
         right: 10px;
         width: 36px;
         background-color: transparent;
-        z-index: 901;
+        z-index: var(--z-search-panel);
         display: flex;
         align-items: center;
         transition: width 0.3s ease,bottom 0.1s ease-out, transform 0.2s ease-out;

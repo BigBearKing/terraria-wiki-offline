@@ -180,7 +180,7 @@
     border-radius: 12px;
     background-color: var(--bg-color);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-    z-index: 1005;
+    z-index: var(--z-header-menu);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -230,7 +230,7 @@
     border-radius: 16px;
     background-color: var(--bg-color);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
-    z-index: 1051;
+    z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
     gap: 10px;

@@ -33,7 +33,7 @@
     background: var(--bg-color);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
     border-radius: 16px;
-    z-index: 1001;
+    z-index: var(--z-log-panel);
 }
 
 .drag-handle-container {

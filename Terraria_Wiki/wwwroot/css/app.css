@@ -1,3 +1,26 @@
+/* 全应用 UI 层级（与 Components/Services/UiLayers.cs 保持 1:1 一致，返回键按同一顺序从高到低关闭） */
+:root {
+    --z-dropdown-mask: 100;
+    --z-dropdown-trigger: 101;
+    --z-dropdown-menu: 102;
+
+    --z-header-menu-mask: 199;
+    --z-page-header: 200;
+    --z-header-menu: 201;
+
+    --z-search-mask: 210;
+    --z-search-panel: 211;
+
+    --z-log-panel: 300;
+    --z-more-list-mask: 310;
+    --z-more-list: 311;
+    --z-sidebar-mask: 320;
+    --z-sidebar: 321;
+
+    --z-modal-mask: 400;
+    --z-modal: 401;
+}
+
 .app-layout {
     display: flex;
     height: 100vh;
@@ -77,12 +100,10 @@
     align-items: baseline;
     padding: 8px calc(var(--page-gutter) - var(--page-gutter-right)) 12px 0;
     position: relative;
-    /* ★ 必须压过页面里所有带 z-index 的浮层，否则列表往回滚、标题头重新盖到内容上时，
-       落在标题头区域里的东西会画在它上面（典型的就是设置页的下拉选择框：
-       CustomSelect.razor.css 里触发器 995 / 菜单 998 / 遮罩 994，以前看着像"浮在标题头上面"）。
-       999 就是压这一组；再往上的 MoreList(1003) / LogPanel(1001) / FloatingBar(999) 都在
-       .page-content 之外的层叠上下文里，不受这里影响。改那几个值时记得回来核对。 */
-    z-index: 999;
+    /* ★ 必须压过页面里所有带 z-index 的页内浮层（如设置页 CustomSelect 100~102），
+       否则列表往回滚时下拉框会画在标题头上面；全局浮层（300+）与模态弹窗（400+）在
+       .page-content 之外的顶层上下文里，按 UiLayers 统一排序。 */
+    z-index: var(--z-page-header);
     background-color: var(--bg-color);
     will-change: transform;
 }
@@ -257,7 +278,7 @@ body.has-hover .btn.is-selected:hover {
         top: 0;
         left: 0;
         height: 100vh;
-        z-index: 1005;
+        z-index: var(--z-sidebar);
         width: var(--sidebar-width-expanded) !important;
         transform: translateX(-100%);
         transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;

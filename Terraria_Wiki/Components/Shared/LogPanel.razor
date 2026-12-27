@@ -80,15 +80,16 @@
         base.OnInitialized();
         AppState.PropertyChanged += OnAppStatePropertyChanged;
         App.LogManager.OnLogAdded += RefreshLog;
+        SyncBackRegistration();
     }
 
-    protected override void OnParametersSet()
+    private void SyncBackRegistration()
     {
         if (AppState.LogPanelIsOpen)
         {
             BackLayerCoordinator.Register(
                 _backLayerId,
-                1003,
+                UiLayers.LogPanel,
                 () => App.AppStateManager.LogPanelIsOpen = false);
         }
         else
@@ -290,6 +291,12 @@
 
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(AppState.LogPanelIsOpen))
+        {
+            SyncBackRegistration();
+            return;
+        }
+
         // 只关心任务状态变化（更新 "处理中" 文本和任务名称）
         if (e.PropertyName == nameof(AppState.ActiveTasks))
             StateHasChanged();

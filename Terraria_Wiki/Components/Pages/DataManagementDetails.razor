@@ -163,51 +163,55 @@
 
     </div>
 
-    @* 放在 .list-container 之后：
-       1) 保持 .page-header + .list-container 相邻选择器不失效；
-       2) 下拉菜单的透明遮罩用 ZIndex="998"（低于 .page-header 的 999），避免盖住菜单项导致点不到。 *@
-    <Mask Show="_moreMenuOpen" Transparent="true" ZIndex="998" BackPriority="1004" OnClick="CloseMoreMenu" />
-    <Mask Show="_speedModalOpen" ZIndex="1050" BackPriority="1052" OnClick="CloseSpeedModal" />
-    <div class="speed-modal @(_speedModalOpen ? "show" : "")" role="dialog" aria-modal="true" aria-hidden="@(!_speedModalOpen)">
-        <h4 class="speed-modal-title">@Loc.Get("DataManagementDetails.SpeedModalTitle")</h4>
-        <div class="speed-input-group">
-            <div class="speed-input-row">
-                <input id="wiki-speed-input"
-                       class="speed-input"
-                       type="number"
-                       min="0"
-                       step="1"
-                       inputmode="numeric"
-                       aria-label="@Loc.Get("DataManagementDetails.SpeedInputLabel")"
-                       @bind="_speedInput"
-                       @bind:event="oninput" />
-                <span class="speed-input-unit">@Loc.Get("DataManagementDetails.SpeedUnit")</span>
+    @* 放在 .list-container 之后保持 .page-header + .list-container 相邻选择器不失效；
+       下拉菜单透明遮罩使用 HeaderMenuMask（低于 PageHeader），避免盖住菜单项导致点不到。 *@
+    <Mask Show="_moreMenuOpen" Transparent="true" ZIndex="UiLayers.HeaderMenuMask" OnClick="CloseMoreMenu" />
+
+    @* 模态卡片与全屏遮罩通过 MainLayout 的 modal-root 传送门渲染到最顶层，
+       避免被 .page-content（max-width: 800px; overflow: hidden）和 .page-anim（transform）截断。 *@
+    <SectionContent SectionName="modal-root">
+        <Mask Show="_speedModalOpen" ZIndex="UiLayers.ModalMask" OnClick="CloseSpeedModal" />
+        <div class="speed-modal @(_speedModalOpen ? "show" : "")" role="dialog" aria-modal="true" aria-hidden="@(!_speedModalOpen)">
+            <h4 class="speed-modal-title">@Loc.Get("DataManagementDetails.SpeedModalTitle")</h4>
+            <div class="speed-input-group">
+                <div class="speed-input-row">
+                    <input id="wiki-speed-input"
+                           class="speed-input"
+                           type="number"
+                           min="0"
+                           step="1"
+                           inputmode="numeric"
+                           aria-label="@Loc.Get("DataManagementDetails.SpeedInputLabel")"
+                           @bind="_speedInput"
+                           @bind:event="oninput" />
+                    <span class="speed-input-unit">@Loc.Get("DataManagementDetails.SpeedUnit")</span>
+                </div>
+                @if (!string.IsNullOrEmpty(_speedError))
+                {
+                    <div class="speed-input-error">@_speedError</div>
+                }
             </div>
-            @if (!string.IsNullOrEmpty(_speedError))
-            {
-                <div class="speed-input-error">@_speedError</div>
-            }
-        </div>
-        <p class="speed-modal-desc">
-            @Loc.Get("DataManagementDetails.SpeedModalDesc", _selectedWiki?.DefaultMaxPagesPerMinute ?? 0)
-        </p>
-        <p class="speed-warning">
-            @Loc.Get("DataManagementDetails.SpeedWarning")
-        </p>
-        <div class="speed-modal-actions">
-            <button type="button" class="btn speed-reset-btn" @onclick="ResetSpeedToDefaultAsync">
-                @Loc.Get("DataManagementDetails.SpeedResetDefault")
-            </button>
-            <div class="speed-modal-actions-right">
-                <button type="button" class="btn speed-cancel-btn" @onclick="CloseSpeedModal">
-                    @Loc.Get("Common.Cancel")
+            <p class="speed-modal-desc">
+                @Loc.Get("DataManagementDetails.SpeedModalDesc", _selectedWiki?.DefaultMaxPagesPerMinute ?? 0)
+            </p>
+            <p class="speed-warning">
+                @Loc.Get("DataManagementDetails.SpeedWarning")
+            </p>
+            <div class="speed-modal-actions">
+                <button type="button" class="btn speed-reset-btn" @onclick="ResetSpeedToDefaultAsync">
+                    @Loc.Get("DataManagementDetails.SpeedResetDefault")
                 </button>
-                <ActionButton Size="ButtonSize.Small" Tone="ButtonTone.Blue" OnClick="SaveSpeedAsync">
-                    @Loc.Get("DataManagementDetails.SpeedSave")
-                </ActionButton>
+                <div class="speed-modal-actions-right">
+                    <button type="button" class="btn speed-cancel-btn" @onclick="CloseSpeedModal">
+                        @Loc.Get("Common.Cancel")
+                    </button>
+                    <ActionButton Size="ButtonSize.Small" Tone="ButtonTone.Blue" OnClick="SaveSpeedAsync">
+                        @Loc.Get("DataManagementDetails.SpeedSave")
+                    </ActionButton>
+                </div>
             </div>
         </div>
-    </div>
+    </SectionContent>
 </div>
 @code {
     [Parameter]

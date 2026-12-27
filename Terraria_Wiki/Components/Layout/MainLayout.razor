@@ -51,6 +51,10 @@
     </main>
 </div>
 
+@* 全局模态弹窗传送门：页面内的模态卡片与遮罩通过 SectionContent 挂载到此顶层，
+   彻底脱离 .page-content 的 max-width / overflow:hidden 和 .page-anim 的 transform 限制。 *@
+<SectionOutlet SectionName="modal-root" />
+
 @code {
 
     string iframeTheme;

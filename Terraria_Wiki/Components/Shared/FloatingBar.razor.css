@@ -47,7 +47,7 @@
     position: absolute;
     right: 10px;
     background-color: transparent;
-    z-index: 901;
+    z-index: var(--z-search-panel);
     display: flex;
     align-items: center;
     flex-shrink: 0;
@@ -104,7 +104,7 @@
     background: var(--bg-color);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
     border-radius: 8px;
-    z-index: 999;
+    z-index: var(--z-search-panel);
 }
 
 .floating-bar .search-wrapper ::deep .search-status {
