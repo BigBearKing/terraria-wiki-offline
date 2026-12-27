@@ -113,6 +113,17 @@ namespace Terraria_Wiki.Services
                 return new WikiContentResponse(body, "text/plain; charset=utf-8", $"\"page:{body.Length:x}\"", "no-store");
             }
 
+            // /_embed/<encodedTitle> 供页面内嵌（Template:Ajax 等）按需读取其他离线词条正文：
+            // 不修改当前标签页状态、不弹窗、不写入浏览历史。
+            if (path.StartsWith("/_embed/", StringComparison.OrdinalIgnoreCase))
+            {
+                var rawTitle = Uri.UnescapeDataString(path.Substring("/_embed/".Length));
+                var body = await AppService.ServeVirtualHostPageAsync(rawTitle, syncMainState: false, recordHistory: false);
+                if (body is null)
+                    return null;
+                return new WikiContentResponse(body, "text/plain; charset=utf-8", $"\"embed:{body.Length:x}\"", "no-store");
+            }
+
             // 内存缓存：key 里带上当前 wiki，切换 wiki 后自然不命中，不会串数据。
             var cacheKey = (App.AppStateManager?.ActiveWikiBook?.DataFolder ?? "default") + "\n" + path;
             if (Cache.TryGetValue(cacheKey, out var cached))

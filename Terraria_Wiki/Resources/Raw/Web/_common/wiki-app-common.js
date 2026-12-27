@@ -370,6 +370,190 @@
         };
     }
 
+    async function fetchEmbedDirect(rawTitle) {
+        const response = await fetch(`/_embed/${encodeURIComponent(rawTitle)}`, { cache: 'no-store' });
+        if (!response.ok) return null;
+        const text = await response.text();
+        const nl = text.indexOf('\n');
+        if (nl < 0) return null;
+        const meta = JSON.parse(text.slice(0, nl));
+        const content = text.slice(nl + 1);
+        return {
+            title: meta.title,
+            anchor: meta.anchor || null,
+            content
+        };
+    }
+
+    /**
+     * 离线还原原版 MediaWiki:Gadget-ajax.js / Common.js 的 Template:Ajax（table.ajax）功能：
+     * - 移除「需要启用 JavaScript」的 .nojs-message 提示；
+     * - 在表头右侧或 .showLinkHere 处生成加载按钮；
+     * - 点击后从本地虚拟主机 /_embed/<sourceTitle> 离线加载目标词条正文，
+     *   自动剔除 .ajaxHide、处理 data-ajax-remove-terraria-class，并初始化内嵌内容中的折叠/宽表/交互；
+     * - 加载完成后提供 [查看页面]（应用内跳转）与 [隐藏]/[显示] 切换。
+     */
+    function initAjaxTables(root, config) {
+        const scope = root || activePoolEntry?.el || document;
+        const tables = scope.querySelectorAll('table.ajax');
+        if (!tables.length) return;
+
+        tables.forEach((table, idx) => {
+            if (table.dataset.ajaxInitialized === 'true') return;
+            table.dataset.ajaxInitialized = 'true';
+            if (!table.id) table.id = `ajaxTable${idx}`;
+
+            table.querySelectorAll('.nojs-message').forEach(el => el.remove());
+
+            const firstTh = table.querySelector('th');
+            const headerLinks = document.createElement('span');
+            headerLinks.className = 'ajax-header-links';
+            headerLinks.style.float = 'right';
+            if (firstTh) {
+                firstTh.appendChild(headerLinks);
+            }
+
+            const cell = table.querySelector('td');
+            if (!cell) return;
+
+            if (cell.parentElement) {
+                cell.parentElement.style.display = '';
+            }
+
+            let needLink = true;
+            if (cell.classList.contains('showLinkHere')) {
+                const oldHtml = cell.innerHTML;
+                const replaced = oldHtml.replace(
+                    /\[link\](.*?)\[\/link\]/,
+                    '<a href="javascript:;" class="ajax-load-link">$1</a>'
+                );
+                if (replaced !== oldHtml) {
+                    cell.innerHTML = replaced;
+                    needLink = false;
+                }
+            }
+
+            if (needLink && firstTh) {
+                const link = document.createElement('a');
+                link.href = 'javascript:;';
+                link.className = 'ajax-load-link';
+                link.textContent = t('Web.AjaxShowData', 'show data');
+                headerLinks.append(document.createTextNode('['), link, document.createTextNode(']'));
+            }
+
+            const removeTerrariaRaw = table.getAttribute('data-ajax-remove-terraria-class');
+            const removeTerrariaClass = removeTerrariaRaw !== null &&
+                removeTerrariaRaw !== '' &&
+                removeTerrariaRaw.toLowerCase() !== 'false' &&
+                removeTerrariaRaw !== '0';
+
+            const loadTriggers = new Set();
+            table.querySelectorAll('.ajax-load-link').forEach(el => {
+                if (el.tagName === 'A') {
+                    loadTriggers.add(el);
+                } else if (el.parentElement && el.parentElement.tagName === 'A') {
+                    loadTriggers.add(el.parentElement);
+                } else {
+                    loadTriggers.add(el);
+                }
+            });
+
+            let loading = false;
+            const handleLoadClick = async (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (loading) return;
+
+                let sourceTitle = table.getAttribute('data-ajax-source-page');
+                if (!sourceTitle) {
+                    const fallbackLink = table.querySelector('a[data-wiki]');
+                    sourceTitle = fallbackLink?.getAttribute('data-wiki') || '';
+                }
+                if (!sourceTitle) {
+                    cell.textContent = t('Web.AjaxError', 'Unable to load table; the source article for it might not exist.');
+                    return;
+                }
+
+                loading = true;
+                cell.textContent = t('Web.AjaxWait', 'Please wait, the content is being loaded...');
+
+                try {
+                    const data = await fetchEmbedDirect(sourceTitle);
+                    if (!data || !data.content) {
+                        cell.textContent = t('Web.AjaxError', 'Unable to load table; the source article for it might not exist.');
+                        loading = false;
+                        return;
+                    }
+
+                    cell.innerHTML = data.content;
+                    cell.querySelectorAll('.ajaxHide').forEach(el => el.remove());
+                    if (removeTerrariaClass) {
+                        cell.querySelectorAll('.terraria:not(.ajaxForceTerraria)')
+                            .forEach(el => el.classList.remove('terraria'));
+                    }
+
+                    // 递归初始化内嵌正文中的折叠块、嵌套 AJAX 表格与页面交互
+                    initCollapsibles(cell);
+                    initAjaxTables(cell, config);
+                    if (config && typeof config.refresh === 'function') {
+                        config.refresh();
+                    }
+                    if (typeof window.renderWikiMath === 'function') {
+                        window.renderWikiMath(cell);
+                    }
+                    refreshWideTables(cell);
+
+                    if (firstTh) {
+                        const resolvedTitle = data.title || sourceTitle;
+                        headerLinks.textContent = '';
+
+                        const viewLink = document.createElement('a');
+                        viewLink.href = 'javascript:;';
+                        viewLink.textContent = t('Web.AjaxView', 'view');
+                        viewLink.addEventListener('click', (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            gotoPage(resolvedTitle, config);
+                        });
+
+                        let shown = true;
+                        const toggleLink = document.createElement('a');
+                        toggleLink.href = 'javascript:;';
+                        toggleLink.textContent = t('Web.AjaxHide', 'hide');
+                        toggleLink.addEventListener('click', (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            shown = !shown;
+                            cell.style.display = shown ? '' : 'none';
+                            toggleLink.textContent = shown
+                                ? t('Web.AjaxHide', 'hide')
+                                : t('Web.AjaxShow', 'show');
+                            if (shown) {
+                                requestAnimationFrame(() => refreshWideTables(cell));
+                            }
+                        });
+
+                        headerLinks.append(
+                            document.createTextNode('['),
+                            viewLink,
+                            document.createTextNode(']\u00A0['),
+                            toggleLink,
+                            document.createTextNode(']')
+                        );
+                    }
+                } catch (error) {
+                    console.error('Failed to load AJAX embedded page:', sourceTitle, error);
+                    cell.textContent = t('Web.AjaxError', 'Unable to load table; the source article for it might not exist.');
+                    loading = false;
+                }
+            };
+
+            loadTriggers.forEach(trigger => {
+                trigger.addEventListener('click', handleLoadClick);
+            });
+        });
+    }
+
     /**
      * 跳转到指定词条：优先命中 10 页 Keep-Alive 池秒开，未命中则走虚拟主机 /_page 单次直传。
      */
@@ -502,8 +686,9 @@
         container.appendChild(slotEl);
         activatePoolEntry(entry, config);
 
-        // 先初始化可折叠元素，再执行页面刷新脚本
+        // 先初始化可折叠元素与内嵌 AJAX 表格，再执行页面刷新脚本
         initCollapsibles();
+        initAjaxTables(slotEl, config);
         const tAfterCollapse = performance.now();
         config.refresh();
         const tAfterRefresh = performance.now();

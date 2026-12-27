@@ -348,6 +348,12 @@
     "Web.ClickToStop": "Click to stop",
     "Web.Copy": "Copy",
     "Web.OpenInNewTab": "Open in new tab",
-    "Web.OpenOriginal": "Open Original"
+    "Web.OpenOriginal": "Open Original",
+    "Web.AjaxShowData": "show data",
+    "Web.AjaxWait": "Please wait, the content is being loaded...",
+    "Web.AjaxView": "view",
+    "Web.AjaxHide": "hide",
+    "Web.AjaxShow": "show",
+    "Web.AjaxError": "Unable to load table; the source article for it might not exist."
   }
 }

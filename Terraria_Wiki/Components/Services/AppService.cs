@@ -240,20 +240,36 @@ namespace Terraria_Wiki.Services
         }
 
         /// <summary>
-        /// 虚拟主机 /_page/&lt;title&gt; 直传端点：单次请求完成「查重定向 + 拆锚点 + 读正文 + 同步状态」，
+        /// 虚拟主机 /_page/&lt;title&gt; 与 /_embed/&lt;title&gt; 直传端点：单次请求完成「查重定向 + 拆锚点 + 读正文 + 可选同步状态」，
         /// 响应格式为「首行短 JSON 元数据 + \n + 原始未转义 UTF-8 HTML」，彻底绕开 Blazor IPC 与 JSON 大字符串转义。
         /// </summary>
-        internal static async Task<byte[]?> ServeVirtualHostPageAsync(string rawInput, bool syncMainState = true)
+        internal static async Task<byte[]?> ServeVirtualHostPageAsync(
+            string rawInput,
+            bool syncMainState = true,
+            bool recordHistory = true)
         {
             if (string.IsNullOrWhiteSpace(rawInput))
                 return null;
 
-            string input = rawInput;
-            if (input.IndexOf('#') == -1 && await App.ContentDb.ItemExistsAsync<WikiRedirect>(input))
+            string input = rawInput.Trim();
+            if (input.IndexOf('#') == -1)
             {
-                var redirect = await App.ContentDb.GetItemAsync<WikiRedirect>(input);
-                if (redirect != null && !string.IsNullOrEmpty(redirect.ToTarget))
-                    input = redirect.ToTarget;
+                if (await App.ContentDb.ItemExistsAsync<WikiRedirect>(input))
+                {
+                    var redirect = await App.ContentDb.GetItemAsync<WikiRedirect>(input);
+                    if (redirect != null && !string.IsNullOrEmpty(redirect.ToTarget))
+                        input = redirect.ToTarget;
+                }
+                else if (input.Contains('_'))
+                {
+                    var normalized = input.Replace('_', ' ');
+                    if (await App.ContentDb.ItemExistsAsync<WikiRedirect>(normalized))
+                    {
+                        var redirect = await App.ContentDb.GetItemAsync<WikiRedirect>(normalized);
+                        if (redirect != null && !string.IsNullOrEmpty(redirect.ToTarget))
+                            input = redirect.ToTarget;
+                    }
+                }
             }
 
             var parts = input.Split('#', 2);
@@ -262,6 +278,11 @@ namespace Terraria_Wiki.Services
 
             var cacheKey = GetPageCacheKey(targetTitle);
             var page = await GetCachedPageAsync(targetTitle, cacheKey);
+            if (page == null && targetTitle.Contains('_'))
+            {
+                var normalizedTitle = targetTitle.Replace('_', ' ');
+                page = await GetCachedPageAsync(normalizedTitle, GetPageCacheKey(normalizedTitle));
+            }
             if (page == null)
             {
                 if (syncMainState)
@@ -284,7 +305,7 @@ namespace Terraria_Wiki.Services
                     activeTab.CurrentPage = new PageViewInfo { Title = page.Title, Position = 0 };
             }
 
-            if (page.Title != App.AppStateManager.ActiveWikiBook?.DefaultPageTitle)
+            if (recordHistory && page.Title != App.AppStateManager.ActiveWikiBook?.DefaultPageTitle)
                 Task.Run(async () => await SaveToHistoryAsync(page.Title));
 
             var sb = new System.Text.StringBuilder((page.Content?.Length ?? 0) + 256);

@@ -348,6 +348,12 @@
     "Web.ClickToStop": "点击停止",
     "Web.Copy": "复制",
     "Web.OpenInNewTab": "在新标签页打开",
-    "Web.OpenOriginal": "打开原文"
+    "Web.OpenOriginal": "打开原文",
+    "Web.AjaxShowData": "显示数据",
+    "Web.AjaxWait": "请稍候，正在加载内容……",
+    "Web.AjaxView": "查看页面",
+    "Web.AjaxHide": "隐藏",
+    "Web.AjaxShow": "显示",
+    "Web.AjaxError": "无法加载表格，其源文章可能不存在。"
   }
 }
