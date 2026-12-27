@@ -55,6 +55,9 @@
 | Fargo's Mods Wiki | English | `Fargo_Wiki_en` |
 | 瑟银中文百科 | 中文 | `Thorium_Wiki_zh` |
 | Thorium Mod Wiki | English | `Thorium_Wiki_en` |
+| 魂灵中文百科 | 中文 | `Spirit_Wiki_zh` |
+| Spirit Mod Wiki | English | `Spirit_Wiki_en` |
+| 旅人归途中文百科 | 中文 | `Homeward_Wiki_zh` |
 
 ## 支持的平台
 
@@ -192,6 +195,8 @@ dotnet build Terraria_Wiki/Terraria_Wiki.csproj -f net11.0-windows10.0.19041.0 -
   - [灾厄中文 Wiki](https://calamity.huijiwiki.com)（中文）
   - [Fargo's Mods Wiki](https://fargosmods.wiki.gg)（中文 / English）
   - [瑟银模组 Wiki](https://thoriummod.wiki.gg)（中文 / English）
+  - [魂灵模组 Wiki](https://spiritmod.wiki.gg)（中文 / English）
+  - [旅人归途中文 Wiki](https://homewardjourney.wiki.gg/zh)（中文）
 - [.NET MAUI](https://github.com/dotnet/maui) 与 [Blazor](https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor)（11.0.0-rc.2）：跨平台 UI 与前端组件框架。
 - [Microsoft.Web.WebView2](https://learn.microsoft.com/microsoft-edge/webview2/)（1.0.4191.47）：Windows 端 WebView 内核。
 - [HtmlAgilityPack](https://github.com/zzzprojects/html-agility-pack)（1.12.4）：页面数据清洗与解析。

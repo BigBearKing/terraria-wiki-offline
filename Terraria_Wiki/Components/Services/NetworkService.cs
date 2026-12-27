@@ -16,6 +16,21 @@ public sealed record NetworkResponse(
     DateTime? LastModified);
 
 /// <summary>
+/// 服务端返回 HTTP 429（Too Many Requests）时抛出的专用异常，保留可选的 Retry-After 冷却时长。
+/// 继承自 <see cref="HttpRequestException"/>，以兼容所有既有异常捕获逻辑。
+/// </summary>
+public sealed class RateLimitException : HttpRequestException
+{
+    public TimeSpan? RetryAfter { get; }
+
+    public RateLimitException(string message, TimeSpan? retryAfter)
+        : base(message, null, HttpStatusCode.TooManyRequests)
+    {
+        RetryAfter = retryAfter;
+    }
+}
+
+/// <summary>
 /// 单次资源下载的续传状态：重试时保留已收到的字节，用 HTTP Range 只补剩余部分。
 /// 只由同一个下载 worker 顺序使用，不需要加锁。
 /// </summary>
@@ -210,7 +225,7 @@ public static class NetworkService
             try
             {
                 var response = await Task.Run(() => RequestViaTls(url, ifModifiedSince: null), cancellationToken);
-                EnsureSuccessStatusCode(response.Status, url);
+                EnsureSuccessStatusCode(response.Status, url, response.Headers);
                 return response.Body;
             }
             catch (Exception ex) when (IsTlsNativeUnavailable(ex))
@@ -222,7 +237,7 @@ public static class NetworkService
 
         using var requestMessage = CreateRequest(url, useTls);
         using var responseMessage = await SendWithHeadersTimeoutAsync(requestMessage, cancellationToken);
-        responseMessage.EnsureSuccessStatusCode();
+        EnsureSuccessOrRateLimit(responseMessage);
 
         using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         bodyCts.CancelAfter(StringBodyTimeout);
@@ -265,7 +280,7 @@ public static class NetworkService
             {
                 var response = await Task.Run(() => RequestViaTls(url, ifModifiedSince), cancellationToken);
                 if (response.Status != (int)HttpStatusCode.NotModified)
-                    EnsureSuccessStatusCode(response.Status, url);
+                    EnsureSuccessStatusCode(response.Status, url, response.Headers);
 
                 var contentType = GetResponseHeader(response.Headers, "Content-Type") ?? "application/octet-stream";
                 var lastModified = ParseLastModified(GetResponseHeader(response.Headers, "Last-Modified"));
@@ -326,7 +341,7 @@ public static class NetworkService
             throw CreateRetryableTimeout("续传位置已失效（416），重新下载");
         }
 
-        responseMessage.EnsureSuccessStatusCode();
+        EnsureSuccessOrRateLimit(responseMessage);
 
         bool append = false;
         if (responseMessage.StatusCode == HttpStatusCode.PartialContent)
@@ -516,10 +531,62 @@ public static class NetworkService
         request.Headers.TryAddWithoutValidation("Sec-CH-UA-Platform", profile.PlatformHint);
     }
 
-    private static void EnsureSuccessStatusCode(int status, string url)
+    private static void EnsureSuccessOrRateLimit(HttpResponseMessage response)
     {
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var retryAfter = ParseRetryAfter(response.Headers.RetryAfter);
+            throw new RateLimitException(
+                "Response status code does not indicate success: 429 (Too Many Requests).",
+                retryAfter);
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
+    private static void EnsureSuccessStatusCode(
+        int status,
+        string url,
+        Dictionary<string, List<string>>? headers = null)
+    {
+        if (status == (int)HttpStatusCode.TooManyRequests)
+        {
+            var retryAfter = ParseRetryAfter(GetResponseHeader(headers, "Retry-After"));
+            throw new RateLimitException(
+                $"TLS request failed with status 429 (Too Many Requests) for {url}",
+                retryAfter);
+        }
+
         if (status < 200 || status >= 300)
             throw new HttpRequestException($"TLS request failed with status {status} for {url}", null, (HttpStatusCode)status);
+    }
+
+    private static TimeSpan? ParseRetryAfter(RetryConditionHeaderValue? header)
+    {
+        if (header is null) return null;
+        if (header.Delta is { } delta && delta > TimeSpan.Zero)
+            return delta;
+        if (header.Date is { } date)
+        {
+            var remaining = date - DateTimeOffset.UtcNow;
+            if (remaining > TimeSpan.Zero)
+                return remaining;
+        }
+        return null;
+    }
+
+    private static TimeSpan? ParseRetryAfter(string? rawValue)
+    {
+        if (string.IsNullOrWhiteSpace(rawValue)) return null;
+        if (int.TryParse(rawValue.Trim(), out var seconds) && seconds > 0)
+            return TimeSpan.FromSeconds(seconds);
+        if (DateTimeOffset.TryParse(rawValue, out var date))
+        {
+            var remaining = date - DateTimeOffset.UtcNow;
+            if (remaining > TimeSpan.Zero)
+                return remaining;
+        }
+        return null;
     }
 
     // 同上，Headers 的真实类型是 Dictionary<string, List<string>>，无需 dynamic。

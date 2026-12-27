@@ -23,6 +23,8 @@ or the respective mod teams.
 | Calamity Mod Wiki (English) | https://calamitymod.wiki.gg | Its copyright page states CC BY-NC-SA 3.0 for textual and graphical content that it may lawfully license. |
 | Fargo's Mods Wiki (English and Chinese) | https://fargosmods.wiki.gg | Must be checked against its current copyright page and individual file pages before redistribution. |
 | Thorium Mod Wiki (English and Chinese) | https://thoriummod.wiki.gg | Its copyright page states CC BY-NC-SA 3.0 for textual and graphical content that it may lawfully license. |
+| Spirit Mod Wiki (English and Chinese) | https://spiritmod.wiki.gg | Its copyright notice states CC BY-NC-SA 3.0 for textual and graphical content that it may lawfully license. |
+| Homeward Journey Wiki (Chinese) | https://homewardjourney.wiki.gg/zh | Its copyright notice states CC BY-SA 4.0 for textual and graphical content that it may lawfully license. |
 | Calamity Chinese Wiki | https://calamity.huijiwiki.com | Must be checked against its current copyright page and individual file pages before redistribution. |
 
 ## Redistribution requirements

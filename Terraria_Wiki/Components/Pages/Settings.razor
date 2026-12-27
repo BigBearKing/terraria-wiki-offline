@@ -129,19 +129,6 @@
 
             <div class="setting-item">
                 <div class="setting-info">
-                    <span class="setting-name">@Loc.Get("Settings.PageDownloadThreads")</span>
-                </div>
-                <div class="setting-controls">
-                    <SettingResetButton OnClick="ResetPageConcurrency"
-                                       Modified="PageConcurrency != DefaultPageConcurrency" />
-                    <CustomSelect TValue="int"
-                                  Options="PageConcurrencyOptions"
-                                  @bind-Value="PageConcurrency" />
-                </div>
-            </div>
-
-            <div class="setting-item">
-                <div class="setting-info">
                     <span class="setting-name">@Loc.Get("Settings.AssetDownloadThreads")</span>
                 </div>
                 <div class="setting-controls">
@@ -464,13 +451,6 @@
         new(100, "100")
     ];
 
-    private IReadOnlyList<SelectOption<int>> PageConcurrencyOptions =>
-    [
-        new(1, "1"),
-        new(2, "2"),
-        new(3, "3")
-    ];
-
     private IReadOnlyList<SelectOption<int>> ResConcurrencyOptions =>
     [
         new(1, "1"),
@@ -525,7 +505,6 @@
 
     // ---- 各项设置的默认值：Preferences 的 getter 与「恢复默认」按钮共用同一份，改默认值只动这里 ----
     private const bool DefaultSideButtonBack = true;
-    private const int DefaultPageConcurrency = 2;
     private const int DefaultResConcurrency = 10;
     private const int DefaultMaxRetryAttempts = 5;
     private const int DefaultMaxSearchItemCount = 50;
@@ -541,15 +520,6 @@
         set
         {
             Preferences.Default.Set("IsSideButtonBack", value);
-        }
-    }
-    private int PageConcurrency
-    {
-        get => Preferences.Default.Get("PageConcurrency", DefaultPageConcurrency);
-        set
-        {
-
-            Preferences.Default.Set("PageConcurrency", value);
         }
     }
     private int ResConcurrency
@@ -604,8 +574,6 @@
     private void ResetSideButtonBack() => IsSideButtonBack = DefaultSideButtonBack;
 
     private void ResetMaxSearchItemCount() => MaxSearchItemCount = DefaultMaxSearchItemCount;
-
-    private void ResetPageConcurrency() => PageConcurrency = DefaultPageConcurrency;
 
     private void ResetResConcurrency() => ResConcurrency = DefaultResConcurrency;
 

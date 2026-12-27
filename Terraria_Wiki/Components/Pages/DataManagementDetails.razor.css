@@ -162,3 +162,193 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* 右上角「更多」按钮与下拉菜单 */
+.header-more-anchor {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.header-more-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 176px;
+    padding: 6px;
+    border-radius: 12px;
+    background-color: var(--bg-color);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+    border: 1px solid var(--hover-bg);
+    z-index: 1005;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+    transform-origin: top right;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.header-more-menu.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+.header-more-item {
+    width: 100%;
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.header-more-item:hover {
+    background-color: var(--hover-bg);
+}
+
+.header-more-item:active {
+    background-color: var(--pressed-bg);
+}
+
+/* 调整页面下载速度卡片弹窗 */
+.speed-modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -48%) scale(0.96);
+    width: min(420px, calc(100vw - 32px));
+    padding: 20px;
+    border-radius: 16px;
+    background-color: var(--bg-color);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+    border: 1px solid var(--hover-bg);
+    z-index: 1051;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.speed-modal.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    pointer-events: auto;
+}
+
+.speed-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.speed-modal-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.speed-modal-desc {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.speed-warning {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background-color: var(--yellow-tertiary);
+    border: 1px solid var(--yellow-secondary);
+    color: var(--text-primary);
+    font-size: 0.82rem;
+    line-height: 1.5;
+}
+
+.speed-input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.speed-input-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.speed-input-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.speed-input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--pressed-bg);
+    background-color: var(--bg-color-secondary);
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    outline: none;
+}
+
+.speed-input:focus {
+    border-color: var(--blue-primary);
+}
+
+.speed-input-unit {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.speed-input-error {
+    font-size: 0.8rem;
+    color: var(--red-primary);
+}
+
+.speed-modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.speed-modal-actions-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.speed-reset-btn,
+.speed-cancel-btn {
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.speed-reset-btn:hover,
+.speed-cancel-btn:hover {
+    background-color: var(--hover-bg);
+    color: var(--text-primary);
+}

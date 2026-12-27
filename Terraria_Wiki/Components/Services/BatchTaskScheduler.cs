@@ -4,6 +4,7 @@ namespace Terraria_Wiki.Services;
 
 public sealed class BatchTaskScheduler<T>
 {
+    private const int MaxRateLimitRetriesPerItem = 10;
     private readonly int _maxRetryAttempts;
 
     public BatchTaskScheduler(int maxRetryAttempts)
@@ -19,6 +20,8 @@ public sealed class BatchTaskScheduler<T>
         int concurrency,
         Func<int, T, int, Exception, CancellationToken, Task<bool>>? onRetry = null,
         Func<int, T, HttpRequestException, Task>? onNotFound = null,
+        AdaptiveRateLimiter? rateLimiter = null,
+        Action<RateLimitReport>? onRateLimited = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(getNextTask);
@@ -34,6 +37,8 @@ public sealed class BatchTaskScheduler<T>
                 handleFailure,
                 onRetry,
                 onNotFound,
+                rateLimiter,
+                onRateLimited,
                 cancellationToken));
 
         await Task.WhenAll(workers);
@@ -46,6 +51,8 @@ public sealed class BatchTaskScheduler<T>
         Func<int, T, Exception, CancellationToken, Task> handleFailure,
         Func<int, T, int, Exception, CancellationToken, Task<bool>>? onRetry,
         Func<int, T, HttpRequestException, Task>? onNotFound,
+        AdaptiveRateLimiter? rateLimiter,
+        Action<RateLimitReport>? onRateLimited,
         CancellationToken cancellationToken)
     {
         while (true)
@@ -56,6 +63,7 @@ public sealed class BatchTaskScheduler<T>
             try
             {
                 int retry = 0;
+                int rateLimitRetry = 0;
                 while (true)
                 {
                     try
@@ -73,6 +81,25 @@ public sealed class BatchTaskScheduler<T>
                         if (onNotFound is not null)
                             await onNotFound(workerId, task, ex);
                         break;
+                    }
+                    catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
+                    {
+                        rateLimitRetry++;
+                        if (rateLimitRetry > MaxRateLimitRetriesPerItem)
+                            throw;
+
+                        var retryAfter = ex is RateLimitException rle ? rle.RetryAfter : null;
+                        if (rateLimiter is not null)
+                        {
+                            var report = rateLimiter.ReportRateLimit(retryAfter);
+                            if (!report.AlreadyCoolingDown)
+                                onRateLimited?.Invoke(report);
+                        }
+                        else
+                        {
+                            var fallbackDelay = retryAfter ?? TimeSpan.FromSeconds(30);
+                            await Task.Delay(fallbackDelay, cancellationToken);
+                        }
                     }
                     catch (Exception ex)
                     {

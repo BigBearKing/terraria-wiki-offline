@@ -49,9 +49,11 @@ namespace Terraria_Wiki.Services
         private readonly LocalizationService _loc;
         private readonly StoragePathService _storagePath;
         private readonly AppTaskRunner _taskRunner;
+        private const int PageConcurrency = 8;
         private int _maxRetryAttempts;
-        private int _pageConcurrency;
         private int _resConcurrency;
+        private int _pageRateLimitPerMinute;
+        private volatile AdaptiveRateLimiter? _activePageRateLimiter;
         private readonly SemaphoreSlim _downloadLock = new(1, 1);
         private CancellationTokenSource? _downloadCts;
         private AppTask? _activeDownloadTask;
@@ -378,7 +380,7 @@ namespace Terraria_Wiki.Services
 
                 _totalPages = task.TotalPages;
                 _completedPages = task.CompletedPages;
-                await DownloadPagesBatchAsync(_pageListPath, _resListPath, _failedPageListPath, _pageConcurrency, token);
+                await DownloadPagesBatchAsync(_pageListPath, _resListPath, _failedPageListPath, PageConcurrency, token);
                 if (task.IncludeResources)
                 {
                     task.Phase = AppTaskPhase.DownloadingResources;
@@ -568,7 +570,7 @@ namespace Terraria_Wiki.Services
             {
                 _totalPages = task.TotalPages;
                 _completedPages = task.CompletedPages;
-                await DownloadPagesBatchAsync(_updatePageListPath, _updateResListPath, _failedPageListPath, _pageConcurrency, cancellationToken);
+                await DownloadPagesBatchAsync(_updatePageListPath, _updateResListPath, _failedPageListPath, PageConcurrency, cancellationToken);
                 if (task.IncludeResources)
                 {
                     task.Phase = AppTaskPhase.DownloadingResources;
@@ -755,7 +757,7 @@ namespace Terraria_Wiki.Services
             if (task.Phase == AppTaskPhase.DownloadingPages && FileHelper.IsFileValid(_failedPageListPath))
             {
                 _log.Info(_loc.Get("DataService.Log.RetryFailedPages"));
-                await DownloadPagesBatchAsync(_failedPageListPath, _failedResListPath, $@"{_tempFailedPageListPath}", _pageConcurrency, token);
+                await DownloadPagesBatchAsync(_failedPageListPath, _failedResListPath, $@"{_tempFailedPageListPath}", PageConcurrency, token);
                 MergeAndDeduplicateResourceLists(_resListPath, _failedResListPath);
                 ReplaceFailedList(_tempFailedPageListPath, _failedPageListPath);
             }
@@ -1237,6 +1239,13 @@ namespace Terraria_Wiki.Services
             // 预先把本地已有页面的修改时间与修订号载入内存字典，跳过判定变为 O(1)，不再逐页查库读正文
             var localPageMeta = await App.ContentDb!.GetPageMetadataMapAsync();
 
+            var rateLimiter = new AdaptiveRateLimiter(_pageRateLimitPerMinute);
+            _activePageRateLimiter = rateLimiter;
+            if (_pageRateLimitPerMinute > 0)
+            {
+                _log.Info(_loc.Get("DataService.Log.PageRateLimit", _pageRateLimitPerMinute));
+            }
+
             var scheduler = new BatchTaskScheduler<BatchLineItem>(_maxRetryAttempts);
             async Task ProcessPageLine(int workerId, BatchLineItem item, CancellationToken token)
             {
@@ -1253,7 +1262,7 @@ namespace Terraria_Wiki.Services
                 bool downloaded = false;
                 try
                 {
-                    downloaded = await DownloadAndSavePageToDbAsync(page, writer, localPageMeta, token);
+                    downloaded = await DownloadAndSavePageToDbAsync(page, writer, localPageMeta, rateLimiter, token);
                     item.Complete();
                     processed = true;
                 }
@@ -1274,24 +1283,36 @@ namespace Terraria_Wiki.Services
 
             }
 
-            await scheduler.RunAsync(
-                provider.GetNextItemAsync,
-                ProcessPageLine,
-                async (_, item, ex, token) =>
-                {
-                    failedWriter.Add(item.Line);
-                    item.Complete();
-                    await MarkPageCompletedAsync();
-                },
-                maxConcurrency,
+            try
+            {
+                await scheduler.RunAsync(
+                    provider.GetNextItemAsync,
+                    ProcessPageLine,
+                    async (_, item, ex, token) =>
+                    {
+                        failedWriter.Add(item.Line);
+                        item.Complete();
+                        await MarkPageCompletedAsync();
+                    },
+                    maxConcurrency,
                     onRetry: CheckNetworkBeforeRetryAsync,
-                onNotFound: async (workerId, item, ex) =>
-                {
-                    _log.Info(_loc.Get("DataService.Log.ResourceNotFound", workerId, item.Line));
-                    item.Complete();
-                    await MarkPageCompletedAsync();
-                },
-                cancellationToken: cancellationToken);
+                    onNotFound: async (workerId, item, ex) =>
+                    {
+                        _log.Info(_loc.Get("DataService.Log.ResourceNotFound", workerId, item.Line));
+                        item.Complete();
+                        await MarkPageCompletedAsync();
+                    },
+                    rateLimiter: rateLimiter,
+                    onRateLimited: report =>
+                    {
+                        _log.Info($"触发站点 429 限流：全局冷却 {Math.Ceiling(report.CooldownDuration.TotalSeconds):0} 秒，当前速率已自动下调至 {report.CurrentRpm} 页/分钟");
+                    },
+                    cancellationToken: cancellationToken);
+            }
+            finally
+            {
+                _activePageRateLimiter = null;
+            }
             failedWriter.Flush();
             File.Delete(pageListPath);
 
@@ -1442,6 +1463,7 @@ namespace Terraria_Wiki.Services
             PageInfo pageInfo,
             BatchLineWriter writer,
             IReadOnlyDictionary<string, (DateTime LastModified, long RevisionId)>? localPageMeta = null,
+            AdaptiveRateLimiter? rateLimiter = null,
             CancellationToken cancellationToken = default)
         {
             // 如果本地已存在该页面且最后修改时间一致，则跳过下载（优先走预载的内存字典）
@@ -1474,12 +1496,16 @@ namespace Terraria_Wiki.Services
 
             if (ShouldUseHtmlScraping())
             {
+                if (rateLimiter is not null)
+                    await rateLimiter.WaitAsync(cancellationToken);
+
                 var webUrl = BuildWikiPageUrl(pageInfo.Title);
                 var response = await NetworkService.GetBytesResponseAsync(
                     webUrl,
                     useTls: useTls,
                     ifModifiedSince: existingLastModified,
                     cancellationToken: cancellationToken);
+                rateLimiter?.ReportSuccess();
 
                 // 未修改（304）：跳过正文解析、图片提取与写库，连带避免未改动页面的图片进入更新列表
                 if (response.StatusCode == HttpStatusCode.NotModified)
@@ -1527,9 +1553,13 @@ namespace Terraria_Wiki.Services
                 return true;
             }
 
+            if (rateLimiter is not null)
+                await rateLimiter.WaitAsync(cancellationToken);
+
             var pageUrl = _baseApiUrl + $"?action=parse&page={Uri.EscapeDataString(pageInfo.Title)}&prop=text&format=xml";
 
             string xml = await NetworkService.GetStringAsync(pageUrl, useTls: useTls, cancellationToken: cancellationToken);
+            rateLimiter?.ReportSuccess();
 
             // ★ 解析与清洗全是同步的 CPU 活：XDocument.Parse 要把整页 XML 读成树，
             //   HtmlAgilityPack 的 LoadHtml + 四条 XPath + OuterHtml 又是几遍全树遍历。
@@ -1826,18 +1856,38 @@ namespace Terraria_Wiki.Services
             return true;
         }
 
+        // ================= 每 Wiki 抓取限速配置 =================
+
+        /// <summary>
+        /// 更新指定 Wiki 的每分钟页面抓取上限并持久化到 ManagerDb。
+        /// 传入 <c>null</c> 恢复该 Wiki 默认值；传入 <c>0</c> 表示不限速；传入正数表示自定义每分钟上限。
+        /// 若当前正在下载该 Wiki，会立即热更新运行中的限流器。
+        /// </summary>
+        public async Task SetWikiPageRateLimitAsync(int wikiId, int? customMaxPagesPerMinute)
+        {
+            if (customMaxPagesPerMinute is < 0)
+                throw new ArgumentOutOfRangeException(nameof(customMaxPagesPerMinute), "每分钟抓取上限不能为负数。");
+
+            var book = await App.ManagerDb!.GetItemAsync<WikiBook>(wikiId)
+                ?? throw new InvalidOperationException($"未找到 ID={wikiId} 的 Wiki 配置。");
+
+            book.CustomMaxPagesPerMinute = customMaxPagesPerMinute;
+            await App.ManagerDb.SaveItemAsync(book);
+
+            if (App.AppStateManager?.ActiveWikiBook is { } active && active.Id == wikiId)
+            {
+                active.CustomMaxPagesPerMinute = customMaxPagesPerMinute;
+                _pageRateLimitPerMinute = active.EffectiveMaxPagesPerMinute;
+                _activePageRateLimiter?.UpdateMaxRequestsPerMinute(_pageRateLimitPerMinute);
+            }
+        }
+
         // ================= 辅助工具方法 =================
 
         //更新成员变量
         public void InitializeSettings(bool cleanupTemporaryFiles = true)
         {
             _maxRetryAttempts = Preferences.Default.Get("MaxRetryAttempts", 5);
-            _pageConcurrency = Preferences.Default.Get("PageConcurrency", 2);
-            if (Preferences.Default.Get("PageConcurrency", 2) > 3)
-            {
-                _pageConcurrency = 2;
-                Preferences.Default.Set("PageConcurrency", 2);
-            }
             _resConcurrency = Preferences.Default.Get("ResConcurrency", 10);
 
             // 从 WikiBook 加载 Wiki 源配置（含 DataFolder，必须在路径使用前加载）
@@ -1851,6 +1901,7 @@ namespace Terraria_Wiki.Services
                 : book.AdditionalNamespaces.Split(',', StringSplitOptions.RemoveEmptyEntries)
                     .Select(int.Parse).ToList();
             _junkXPath = book.JunkXPath;
+            _pageRateLimitPerMinute = book.EffectiveMaxPagesPerMinute;
 
             // 根据 DataFolder 设置数据目录和所有文件路径
             _baseDir = _storagePath.RootPath;

@@ -10,7 +10,70 @@
 <div class="page-anim page-content">
     @* CurrentPage 是 data/{id}（带 '/'）→ 自动显示返回箭头；这里显式传 OnBack，
        因为 BackToList 删库成功后也要用（见文件末尾） *@
-    <PageHeader Title="@_selectedWiki?.Title" OnBack="BackToList" />
+    <PageHeader Title="@_selectedWiki?.Title" OnBack="BackToList">
+        @if (_selectedWiki != null)
+        {
+            <div class="header-more-anchor">
+                <IconButton Size="IconButtonSize.Round32" Icon="more" IconSize="22"
+                            Tone="IconButtonTone.Primary"
+                            Active="_moreMenuOpen"
+                            Title="@Loc.Get("DataManagementDetails.MoreActions")"
+                            OnClick="ToggleMoreMenu" />
+                <div class="header-more-menu @(_moreMenuOpen ? "show" : "")" role="menu">
+                    <button type="button" class="btn header-more-item" role="menuitem" @onclick="OpenSpeedModal">
+                        @Loc.Get("DataManagementDetails.AdjustPageSpeed")
+                    </button>
+                </div>
+            </div>
+        }
+    </PageHeader>
+
+    <Mask Show="_moreMenuOpen" Transparent="true" ZIndex="1002" BackPriority="1004" OnClick="CloseMoreMenu" />
+    <Mask Show="_speedModalOpen" ZIndex="1050" BackPriority="1052" OnClick="CloseSpeedModal" />
+    <div class="speed-modal @(_speedModalOpen ? "show" : "")" role="dialog" aria-modal="true" aria-hidden="@(!_speedModalOpen)">
+        <div class="speed-modal-header">
+            <h4 class="speed-modal-title">@Loc.Get("DataManagementDetails.SpeedModalTitle")</h4>
+            <IconButton Size="IconButtonSize.Square28" Icon="dismiss" IconSize="16"
+                        Title="@Loc.Get("Common.Cancel")" OnClick="CloseSpeedModal" />
+        </div>
+        <p class="speed-modal-desc">
+            @Loc.Get("DataManagementDetails.SpeedModalDesc", _selectedWiki?.DefaultMaxPagesPerMinute ?? 0)
+        </p>
+        <div class="speed-warning">
+            @Loc.Get("DataManagementDetails.SpeedWarning")
+        </div>
+        <div class="speed-input-group">
+            <label class="speed-input-label" for="wiki-speed-input">@Loc.Get("DataManagementDetails.SpeedInputLabel")</label>
+            <div class="speed-input-row">
+                <input id="wiki-speed-input"
+                       class="speed-input"
+                       type="number"
+                       min="0"
+                       step="1"
+                       inputmode="numeric"
+                       @bind="_speedInput"
+                       @bind:event="oninput" />
+                <span class="speed-input-unit">@Loc.Get("DataManagementDetails.SpeedUnit")</span>
+            </div>
+            @if (!string.IsNullOrEmpty(_speedError))
+            {
+                <div class="speed-input-error">@_speedError</div>
+            }
+        </div>
+        <div class="speed-modal-actions">
+            <button type="button" class="btn speed-reset-btn" @onclick="ResetSpeedToDefaultAsync">
+                @Loc.Get("DataManagementDetails.SpeedResetDefault")
+            </button>
+            <div class="speed-modal-actions-right">
+                <button type="button" class="btn speed-cancel-btn" @onclick="CloseSpeedModal">
+                    @Loc.Get("Common.Cancel")
+                </button>
+                <ActionButton Size="ButtonSize.Small" Tone="ButtonTone.Blue" OnClick="SaveSpeedAsync">
+                    @Loc.Get("DataManagementDetails.SpeedSave")
+                </ActionButton>
+            </div>
+        </div>
+    </div>
     <div class="list-container detail-container">
         @if (_selectedWiki != null)
         {
@@ -198,6 +261,10 @@
 
     private WikiBook _selectedWiki;
     private bool _hasFailedItems;
+    private bool _moreMenuOpen;
+    private bool _speedModalOpen;
+    private string _speedInput = string.Empty;
+    private string? _speedError;
     private AppTask? CurrentDownloadTask => AppState.GetCurrentDownloadTask(WikiId);
     private bool IsDownloadRunning => CurrentDownloadTask?.Status == AppTaskStatus.Running;
     private bool IsResourceDownloadRunning => CurrentDownloadTask?.TaskType == AppTaskType.DownloadResources && IsDownloadRunning;
@@ -361,6 +428,58 @@
             await App.DataManager.DeleteResourcesAsync();
 
         }
+    }
+
+    private void ToggleMoreMenu()
+    {
+        _moreMenuOpen = !_moreMenuOpen;
+    }
+
+    private void CloseMoreMenu()
+    {
+        _moreMenuOpen = false;
+    }
+
+    private void OpenSpeedModal()
+    {
+        _moreMenuOpen = false;
+        _speedError = null;
+        _speedInput = (_selectedWiki?.EffectiveMaxPagesPerMinute ?? 0).ToString();
+        _speedModalOpen = true;
+    }
+
+    private void CloseSpeedModal()
+    {
+        _speedModalOpen = false;
+        _speedError = null;
+    }
+
+    private async Task SaveSpeedAsync()
+    {
+        if (_selectedWiki is null) return;
+
+        if (!int.TryParse(_speedInput?.Trim(), out int rpm) || rpm < 0)
+        {
+            _speedError = Loc.Get("DataManagementDetails.SpeedInvalid");
+            return;
+        }
+
+        int? customValue = rpm == _selectedWiki.DefaultMaxPagesPerMinute ? null : rpm;
+        await App.DataManager.SetWikiPageRateLimitAsync(WikiId, customValue);
+        _selectedWiki.CustomMaxPagesPerMinute = customValue;
+        _speedModalOpen = false;
+        _speedError = null;
+    }
+
+    private async Task ResetSpeedToDefaultAsync()
+    {
+        if (_selectedWiki is null) return;
+
+        await App.DataManager.SetWikiPageRateLimitAsync(WikiId, null);
+        _selectedWiki.CustomMaxPagesPerMinute = null;
+        _speedInput = _selectedWiki.DefaultMaxPagesPerMinute.ToString();
+        _speedError = null;
+        _speedModalOpen = false;
     }
 
     private async Task DeleteDatabase()

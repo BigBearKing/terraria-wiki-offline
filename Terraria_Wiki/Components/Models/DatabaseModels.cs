@@ -44,6 +44,13 @@ public class WikiBook
     public string DefaultPageContent { get; set; }
     // 默认页面标题（即 wiki 首页的 Page 主键），例如 "Terraria Wiki"
     public string DefaultPageTitle { get; set; }
+    // 默认每分钟页面抓取上限（0 表示不限速；随 default-wikibooks.json 同步）
+    public int DefaultMaxPagesPerMinute { get; set; }
+    // 用户针对该 Wiki 覆盖的每分钟页面抓取上限（null=跟随默认，0=不限速，>0=自定义上限）
+    public int? CustomMaxPagesPerMinute { get; set; }
+
+    [Ignore]
+    public int EffectiveMaxPagesPerMinute => CustomMaxPagesPerMinute ?? DefaultMaxPagesPerMinute;
 }
 
 public enum AppTaskStatus

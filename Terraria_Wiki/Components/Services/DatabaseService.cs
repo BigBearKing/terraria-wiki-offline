@@ -171,6 +171,8 @@ public class DatabaseService
             ["DataFolder"] = "TEXT",
             ["DefaultPageContent"] = "TEXT",
             ["DefaultPageTitle"] = "TEXT",
+            ["DefaultMaxPagesPerMinute"] = "INTEGER DEFAULT 0",
+            ["CustomMaxPagesPerMinute"] = "INTEGER",
         };
 
         // ★ 先读取现有列，只对真正缺失的列执行 ALTER。
@@ -256,6 +258,7 @@ public class DatabaseService
             if (existing.DataFolder != definition.DataFolder) { existing.DataFolder = definition.DataFolder; needsUpdate = true; }
             if (existing.DefaultPageContent != definition.DefaultPageContent) { existing.DefaultPageContent = definition.DefaultPageContent; needsUpdate = true; }
             if (existing.DefaultPageTitle != definition.DefaultPageTitle) { existing.DefaultPageTitle = definition.DefaultPageTitle; needsUpdate = true; }
+            if (existing.DefaultMaxPagesPerMinute != definition.DefaultMaxPagesPerMinute) { existing.DefaultMaxPagesPerMinute = definition.DefaultMaxPagesPerMinute; needsUpdate = true; }
 
             if (needsUpdate)
             {
