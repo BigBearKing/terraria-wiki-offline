@@ -176,10 +176,10 @@
     right: 0;
     min-width: 176px;
     padding: 6px;
+    border: none;
     border-radius: 12px;
     background-color: var(--bg-color);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-    border: 1px solid var(--hover-bg);
     z-index: 1005;
     display: flex;
     flex-direction: column;
@@ -224,56 +224,55 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -48%) scale(0.96);
-    width: min(420px, calc(100vw - 32px));
-    padding: 20px;
+    width: min(340px, calc(100vw - 32px));
+    padding: 18px;
+    border: none;
     border-radius: 16px;
     background-color: var(--bg-color);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
-    border: 1px solid var(--hover-bg);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
     z-index: 1051;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
+    visibility: hidden;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.18s ease, transform 0.18s ease;
+    transition:
+        opacity 0.18s ease,
+        transform 0.18s ease,
+        visibility 0s linear 0.18s;
 }
 
 .speed-modal.show {
+    visibility: visible;
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
     pointer-events: auto;
-}
-
-.speed-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    transition:
+        opacity 0.18s ease,
+        transform 0.18s ease,
+        visibility 0s linear 0s;
 }
 
 .speed-modal-title {
-    margin: 0;
-    font-size: 1.05rem;
+    margin: 0 0 2px;
+    font-size: 1rem;
     font-weight: 600;
     color: var(--text-primary);
 }
 
 .speed-modal-desc {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     color: var(--text-secondary);
-    line-height: 1.5;
+    line-height: 1.45;
 }
 
 .speed-warning {
-    padding: 10px 12px;
-    border-radius: 10px;
-    background-color: var(--yellow-tertiary);
-    border: 1px solid var(--yellow-secondary);
-    color: var(--text-primary);
-    font-size: 0.82rem;
-    line-height: 1.5;
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--yellow-primary, var(--text-secondary));
+    line-height: 1.45;
 }
 
 .speed-input-group {
@@ -282,43 +281,41 @@
     gap: 6px;
 }
 
-.speed-input-label {
-    font-size: 0.85rem;
-    font-weight: 500;
-    color: var(--text-primary);
-}
-
 .speed-input-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
+    padding: 0 12px;
+    height: 38px;
+    border-radius: 10px;
+    background-color: var(--bg-color-secondary);
+    transition: box-shadow 0.15s ease;
+}
+
+.speed-input-row:focus-within {
+    box-shadow: 0 0 0 2px var(--blue-primary);
 }
 
 .speed-input {
     flex: 1;
     min-width: 0;
-    height: 38px;
-    padding: 0 12px;
-    border-radius: 10px;
-    border: 1px solid var(--pressed-bg);
-    background-color: var(--bg-color-secondary);
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
     color: var(--text-primary);
     font-size: 0.95rem;
     outline: none;
 }
 
-.speed-input:focus {
-    border-color: var(--blue-primary);
-}
-
 .speed-input-unit {
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     color: var(--text-secondary);
     white-space: nowrap;
 }
 
 .speed-input-error {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     color: var(--red-primary);
 }
 
@@ -326,19 +323,19 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-top: 4px;
+    gap: 8px;
+    margin-top: 6px;
 }
 
 .speed-modal-actions-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
 .speed-reset-btn,
 .speed-cancel-btn {
-    padding: 7px 12px;
+    padding: 6px 10px;
     border-radius: 8px;
     border: none;
     background: transparent;
