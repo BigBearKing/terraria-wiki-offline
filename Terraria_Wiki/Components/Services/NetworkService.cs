@@ -1,9 +1,11 @@
 using LuYao.TlsClient;
 using System.Buffers;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -31,7 +33,62 @@ public sealed class RateLimitException : HttpRequestException
 }
 
 /// <summary>
+/// 单个分片的下载进度：只由负责该分片的协程顺序更新。
+/// </summary>
+internal sealed class DownloadSegment
+{
+    public int Index { get; }
+    public long Start { get; }
+    public long End { get; }
+    public long Length => End - Start + 1;
+    public long Downloaded { get; set; }
+    public long Remaining => Length - Downloaded;
+    public bool IsCompleted => Downloaded >= Length;
+
+    public DownloadSegment(int index, long start, long end)
+    {
+        Index = index;
+        Start = start;
+        End = end;
+    }
+}
+
+/// <summary>
+/// 大文件（≥ 5MB）多线程分片下载状态：跨重试保留各分片已写入的数据与进度。
+/// </summary>
+internal sealed class SegmentedDownloadState
+{
+    public byte[] Data { get; }
+    public DownloadSegment[] Segments { get; }
+
+    public SegmentedDownloadState(long totalLength, int segmentCount)
+    {
+        Data = new byte[totalLength];
+        Segments = CreateSegments(totalLength, segmentCount);
+    }
+
+    private static DownloadSegment[] CreateSegments(long totalLength, int segmentCount)
+    {
+        var count = Math.Max(1, segmentCount);
+        var baseSize = totalLength / count;
+        var remainder = totalLength % count;
+        var segments = new DownloadSegment[count];
+        long offset = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            long length = baseSize + (i < remainder ? 1 : 0);
+            segments[i] = new DownloadSegment(i, offset, offset + length - 1);
+            offset += length;
+        }
+
+        return segments;
+    }
+}
+
+/// <summary>
 /// 单次资源下载的续传状态：重试时保留已收到的字节，用 HTTP Range 只补剩余部分。
+/// 大文件（≥ 5MB）且服务端支持 Range 时，会升级为多线程分片状态。
 /// 只由同一个下载 worker 顺序使用，不需要加锁。
 /// </summary>
 public sealed class DownloadResumeState
@@ -47,6 +104,12 @@ public sealed class DownloadResumeState
 
     public long? TotalLength { get; set; }
 
+    /// <summary>确认服务端不支持分片 Range 时置为 true，后续重试直接走单流。</summary>
+    internal bool RangeUnsupported { get; set; }
+
+    /// <summary>大文件多线程分片下载状态；为 null 时走单流续传。</summary>
+    internal SegmentedDownloadState? Segmented { get; set; }
+
     public void Reset()
     {
         Buffer.SetLength(0);
@@ -55,6 +118,7 @@ public sealed class DownloadResumeState
         LastModified = null;
         ContentType = null;
         TotalLength = null;
+        Segmented = null;
     }
 }
 
@@ -92,15 +156,47 @@ public static class NetworkService
     /// <summary>响应体"空闲"上限：连续这么久没收到字节才判定连接死了，收到一块就重置。</summary>
     private static readonly TimeSpan BodyIdleTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>低速检测时间窗：连续超过这个时长且窗口均速低于阈值，判定为僵尸慢连接并断开重连续传。</summary>
+    private static readonly TimeSpan LowSpeedWindow = TimeSpan.FromSeconds(15);
+
+    /// <summary>低速重连阈值（8 KB/s）：低于该速率说明连接已事实卡死，换连接 Range 续传通常能恢复。</summary>
+    private const double LowSpeedMinBytesPerSecond = 8 * 1024;
+
+    /// <summary>触发多线程分片下载的资源大小阈值（5 MB）。</summary>
+    private const long SegmentedDownloadThreshold = 5L * 1024 * 1024;
+
+    /// <summary>单个大文件的最大分片并发数。</summary>
+    private const int MaxSegmentsPerFile = 4;
+
+    /// <summary>单个分片内部快速重试次数（局部超时/低速只在当前分片续传，不打断其他分片）。</summary>
+    private const int MaxSegmentInternalRetries = 3;
+
+    /// <summary>全局额外分片并发上限，防止多个 worker 同时下大文件时瞬间并发过高触发 429。</summary>
+    private static readonly SemaphoreSlim ExtraSegmentConcurrencyGate = new(16, 16);
+
     /// <summary>文本响应（页面 / JSON）的总读取上限，页面体积小，用总时长更简单。</summary>
     private static readonly TimeSpan StringBodyTimeout = TimeSpan.FromSeconds(60);
 
+#if WINDOWS
+    private static readonly HttpClient HttpClient = new(new SocketsHttpHandler
+    {
+        // 允许同一域名开启多条 HTTP/2 连接，避免大文件分片被同一条丢包 TCP 流拖慢。
+        EnableMultipleHttp2Connections = true,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    })
+    {
+        // 固定总超时会误杀"文件大但一直在传"的下载：
+        // 响应头交给 HeadersTimeout，响应体交给 BodyIdleTimeout + 低速重连。
+        Timeout = System.Threading.Timeout.InfiniteTimeSpan
+    };
+#else
     private static readonly HttpClient HttpClient = new()
     {
         // 固定总超时会误杀"文件大但一直在传"的下载：
-        // 响应头交给 HeadersTimeout，响应体交给 BodyIdleTimeout（每收到一块就重置）。
+        // 响应头交给 HeadersTimeout，响应体交给 BodyIdleTimeout + 低速重连。
         Timeout = System.Threading.Timeout.InfiniteTimeSpan
     };
+#endif
 
     public static Task<bool> IsNetworkAvailableAsync(CancellationToken cancellationToken = default)
     {
@@ -299,6 +395,12 @@ public static class NetworkService
 
         resume ??= new DownloadResumeState();
 
+        // 上一次尝试已进入大文件分片下载且保留了未完成分片：直接并发补完剩余分片，无需重发全量 GET
+        if (resume.Segmented is not null)
+        {
+            return await DownloadSegmentedAsync(url, useTls, resume, initialResponse: null, cancellationToken);
+        }
+
         // useTls 时带上浏览器头：系统 handler 的 TLS 指纹本来就是 Safari / Chrome 的，
         // 再缺这组头（UA / Sec-CH-UA / Accept-Language）反而容易被 WAF 认成爬虫。
         using var requestMessage = CreateRequest(url, useTls);
@@ -409,6 +511,23 @@ public static class NetworkService
         {
             resume.Reset();
             throw CreateRetryableTimeout("已下载数据超过文件总长度，重新下载");
+        }
+
+        // 大文件（≥ 5MB）首次下载且服务端支持 byte Range：升级为多线程分片并发下载，
+        // 第 0 片直接复用当前响应流，其余分片并发发起 Range 请求。
+        if (!append &&
+            !resume.RangeUnsupported &&
+            responseMessage.StatusCode == HttpStatusCode.OK &&
+            resume.TotalLength is long segTotal &&
+            segTotal >= SegmentedDownloadThreshold &&
+            segTotal <= int.MaxValue &&
+            SupportsByteRanges(responseMessage))
+        {
+            resume.Segmented = new SegmentedDownloadState(segTotal, MaxSegmentsPerFile);
+            App.LogManager?.Info(
+                $"大文件分片下载：{url}（{segTotal / 1024.0 / 1024.0:0.00} MB，{resume.Segmented.Segments.Length} 线程）");
+
+            return await DownloadSegmentedAsync(url, useTls, resume, responseMessage, cancellationToken);
         }
 
         using (var stream = await responseMessage.Content.ReadAsStreamAsync(cancellationToken))
@@ -650,8 +769,9 @@ public static class NetworkService
     }
 
     /// <summary>
-    /// 边读边攒，每次 ReadAsync 单独给一个 30 秒空闲超时：
-    /// 只要还在收数据就重置计时，10MB 传 10 分钟也不会被误杀；连续 30 秒没数据才抛可重试异常。
+    /// 边读边攒，每次 ReadAsync 单独给一个 30 秒空闲超时，并叠加 15 秒窗口低速检测：
+    /// 只要还在正常收数据就重置计时，10MB 传 10 分钟也不会被误杀；
+    /// 连续 30 秒没数据或持续低于 8 KB/s 才抛可重试异常，走 Range 续传换连接。
     /// </summary>
     private static async Task CopyBodyWithIdleTimeoutAsync(
         Stream source, Stream destination, CancellationToken cancellationToken)
@@ -659,6 +779,9 @@ public static class NetworkService
         byte[] buffer = ArrayPool<byte>.Shared.Rent(81920);
         try
         {
+            long windowStart = Stopwatch.GetTimestamp();
+            long windowBytes = 0;
+
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -680,12 +803,329 @@ public static class NetworkService
                 if (read == 0) break;
 
                 await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+
+                CheckLowSpeedWindow(ref windowStart, ref windowBytes, read);
             }
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
+    }
+
+    private sealed class RangeNotSupportedException(string message) : Exception(message);
+
+    private sealed class SegmentedFileChangedException(string message) : Exception(message);
+
+    private static bool SupportsByteRanges(HttpResponseMessage response)
+    {
+        // 经过透明压缩（gzip/br 等）的响应字节偏移与解压后内容不一致，不能按字节分片拼接
+        if (response.Content.Headers.ContentEncoding.Count > 0)
+            return false;
+
+        foreach (var unit in response.Headers.AcceptRanges)
+        {
+            if (string.Equals(unit, "bytes", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 并发下载或续传 <see cref="DownloadResumeState.Segmented"/> 中的所有未完成分片。
+    /// 若传入了 <paramref name="initialResponse"/>，第 0 片直接复用其响应流，避免浪费首包连接。
+    /// </summary>
+    private static async Task<NetworkResponse> DownloadSegmentedAsync(
+        string url,
+        bool useTls,
+        DownloadResumeState resume,
+        HttpResponseMessage? initialResponse,
+        CancellationToken cancellationToken)
+    {
+        var segmented = resume.Segmented
+            ?? throw new InvalidOperationException("Segmented download state is missing.");
+
+        using var groupCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var groupToken = groupCts.Token;
+        Exception? firstError = null;
+
+        void SignalFailure(Exception ex)
+        {
+            if (Interlocked.CompareExchange(ref firstError, ex, null) is null)
+                groupCts.Cancel();
+        }
+
+        var tasks = new List<Task>(segmented.Segments.Length);
+        for (int i = 0; i < segmented.Segments.Length; i++)
+        {
+            var segment = segmented.Segments[i];
+            if (segment.IsCompleted) continue;
+
+            var initialForThisSegment = i == 0 ? initialResponse : null;
+            bool acquireExtraSlot = i > 0;
+
+            tasks.Add(Task.Run(async () =>
+            {
+                try
+                {
+                    await DownloadSegmentWithRetriesAsync(
+                        url,
+                        useTls,
+                        resume,
+                        segmented,
+                        segment,
+                        initialForThisSegment,
+                        acquireExtraSlot,
+                        groupToken);
+                }
+                catch (OperationCanceledException) when (groupToken.IsCancellationRequested)
+                {
+                    // 由用户取消或同组其他分片失败触发的联动取消，不覆盖根因异常
+                }
+                catch (Exception ex)
+                {
+                    SignalFailure(ex);
+                }
+            }, CancellationToken.None));
+        }
+
+        await Task.WhenAll(tasks);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (firstError is not null)
+        {
+            if (firstError is RangeNotSupportedException)
+            {
+                resume.Reset();
+                resume.RangeUnsupported = true;
+                throw CreateRetryableTimeout($"服务端不支持分片 Range，退回单流下载：{firstError.Message}");
+            }
+
+            if (firstError is SegmentedFileChangedException)
+            {
+                resume.Reset();
+                throw CreateRetryableTimeout(firstError.Message);
+            }
+
+            ExceptionDispatchInfo.Capture(firstError).Throw();
+        }
+
+        // 兜底核验所有分片完整
+        foreach (var seg in segmented.Segments)
+        {
+            if (!seg.IsCompleted)
+            {
+                throw CreateRetryableTimeout(
+                    $"分片 #{seg.Index} 下载不完整（{seg.Downloaded}/{seg.Length} 字节），准备续传");
+            }
+        }
+
+        var dataBytes = segmented.Data;
+        var contentTypeResult = resume.ContentType ?? "application/octet-stream";
+        var lastModifiedResult = resume.LastModified;
+        resume.Reset();
+
+        return new NetworkResponse(dataBytes, HttpStatusCode.OK, contentTypeResult, lastModifiedResult);
+    }
+
+    private static async Task DownloadSegmentWithRetriesAsync(
+        string url,
+        bool useTls,
+        DownloadResumeState resume,
+        SegmentedDownloadState segmented,
+        DownloadSegment segment,
+        HttpResponseMessage? initialResponse,
+        bool acquireExtraSlot,
+        CancellationToken cancellationToken)
+    {
+        bool gateAcquired = false;
+        if (acquireExtraSlot)
+        {
+            await ExtraSegmentConcurrencyGate.WaitAsync(cancellationToken);
+            gateAcquired = true;
+        }
+
+        try
+        {
+            int attempt = 0;
+            while (!segment.IsCompleted)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (initialResponse is not null)
+                    {
+                        var responseToUse = initialResponse;
+                        initialResponse = null;
+
+                        using var stream = await responseToUse.Content.ReadAsStreamAsync(cancellationToken);
+                        await ReadSegmentStreamAsync(stream, segmented.Data, segment, cancellationToken);
+                    }
+                    else
+                    {
+                        await DownloadSegmentRangeOnceAsync(url, useTls, resume, segmented, segment, cancellationToken);
+                    }
+                }
+                catch (Exception ex) when (IsRetryableSegmentFailure(ex, cancellationToken))
+                {
+                    attempt++;
+                    if (attempt > MaxSegmentInternalRetries)
+                        throw;
+
+                    App.LogManager?.Info(
+                        $"分片 #{segment.Index} 续传重试（{attempt}/{MaxSegmentInternalRetries}，已有 {segment.Downloaded}/{segment.Length} 字节）：{ex.Message}");
+
+                    await Task.Delay(500 * attempt, cancellationToken);
+                }
+            }
+        }
+        finally
+        {
+            if (gateAcquired)
+                ExtraSegmentConcurrencyGate.Release();
+        }
+    }
+
+    private static async Task DownloadSegmentRangeOnceAsync(
+        string url,
+        bool useTls,
+        DownloadResumeState resume,
+        SegmentedDownloadState segmented,
+        DownloadSegment segment,
+        CancellationToken cancellationToken)
+    {
+        long rangeStart = segment.Start + segment.Downloaded;
+        long rangeEnd = segment.End;
+
+        using var request = CreateRequest(url, useTls);
+        request.Headers.Range = new RangeHeaderValue(rangeStart, rangeEnd);
+        ApplyIfRange(request, resume);
+
+        using var response = await SendWithHeadersTimeoutAsync(request, cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            throw new SegmentedFileChangedException("分片续传位置失效（416），重新下载");
+
+        if (response.StatusCode == HttpStatusCode.NotModified)
+            throw new SegmentedFileChangedException("分片请求收到 304，重新下载");
+
+        EnsureSuccessOrRateLimit(response);
+
+        if (response.StatusCode != HttpStatusCode.PartialContent)
+        {
+            // 收到 200 全量：可能是 If-Range 命中文件已变更，也可能是代理忽略了 Range
+            var respEtag = response.Headers.ETag is { IsWeak: false } e ? e.ToString() : null;
+            var respLen = response.Content.Headers.ContentLength;
+            bool fileChanged = (!string.IsNullOrEmpty(resume.ETag) && !string.IsNullOrEmpty(respEtag) && respEtag != resume.ETag)
+                               || (respLen is long l && resume.TotalLength is long expected && l != expected);
+
+            if (fileChanged)
+                throw new SegmentedFileChangedException("文件在分片下载期间发生变化，重新下载");
+
+            throw new RangeNotSupportedException($"分片 #{segment.Index} 收到 {(int)response.StatusCode} 而非 206");
+        }
+
+        var contentRange = response.Content.Headers.ContentRange;
+        if (contentRange?.From is not long from || from != rangeStart)
+            throw new RangeNotSupportedException($"分片 #{segment.Index} 返回的 Range 起点不一致");
+
+        if (contentRange.Length is long reportedTotal &&
+            resume.TotalLength is long knownTotal &&
+            reportedTotal != knownTotal)
+        {
+            throw new SegmentedFileChangedException("文件总长度在分片下载期间发生变化，重新下载");
+        }
+
+        if (response.Headers.ETag is { IsWeak: false } partEtag &&
+            !string.IsNullOrEmpty(resume.ETag) &&
+            partEtag.ToString() != resume.ETag)
+        {
+            throw new SegmentedFileChangedException("文件 ETag 在分片下载期间发生变化，重新下载");
+        }
+
+        using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await ReadSegmentStreamAsync(stream, segmented.Data, segment, cancellationToken);
+    }
+
+    private static async Task ReadSegmentStreamAsync(
+        Stream source,
+        byte[] targetBuffer,
+        DownloadSegment segment,
+        CancellationToken cancellationToken)
+    {
+        long windowStart = Stopwatch.GetTimestamp();
+        long windowBytes = 0;
+
+        while (!segment.IsCompleted)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            int writeOffset = checked((int)(segment.Start + segment.Downloaded));
+            int toRead = (int)Math.Min(81920, segment.Remaining);
+
+            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            readCts.CancelAfter(BodyIdleTimeout);
+
+            int read;
+            try
+            {
+                read = await source.ReadAsync(targetBuffer.AsMemory(writeOffset, toRead), readCts.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw CreateRetryableTimeout(
+                    $"分片 #{segment.Index} 读取超时（{BodyIdleTimeout.TotalSeconds:0}s 没有收到数据），准备续传");
+            }
+
+            if (read == 0)
+            {
+                throw CreateRetryableTimeout(
+                    $"分片 #{segment.Index} 连接提前结束（{segment.Downloaded}/{segment.Length} 字节），准备续传");
+            }
+
+            segment.Downloaded += read;
+            CheckLowSpeedWindow(ref windowStart, ref windowBytes, read, segment.Index);
+        }
+    }
+
+    private static void CheckLowSpeedWindow(
+        ref long windowStart, ref long windowBytes, int bytesRead, int? segmentIndex = null)
+    {
+        windowBytes += bytesRead;
+        var elapsed = Stopwatch.GetElapsedTime(windowStart);
+        if (elapsed < LowSpeedWindow)
+            return;
+
+        double bytesPerSecond = windowBytes / elapsed.TotalSeconds;
+        if (bytesPerSecond < LowSpeedMinBytesPerSecond)
+        {
+            string prefix = segmentIndex.HasValue ? $"分片 #{segmentIndex.Value} " : string.Empty;
+            throw CreateRetryableTimeout(
+                $"{prefix}下载速度过慢（{bytesPerSecond / 1024.0:0.0} KB/s），断开重连并续传");
+        }
+
+        windowStart = Stopwatch.GetTimestamp();
+        windowBytes = 0;
+    }
+
+    private static bool IsRetryableSegmentFailure(Exception ex, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return false;
+
+        if (ex is RateLimitException or RangeNotSupportedException or SegmentedFileChangedException)
+            return false;
+
+        if (ex is HttpRequestException hre && hre.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+            return false;
+
+        // 真正断网（DNS / 连接失败）直接交给外层 CheckNetworkBeforeRetryAsync 暂停，不在分片内盲重试
+        if (IsConnectivityFailure(ex))
+            return false;
+
+        return ex is HttpRequestException or IOException;
     }
 
     /// <summary>
