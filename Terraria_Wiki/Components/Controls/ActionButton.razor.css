@@ -68,12 +68,11 @@
     --btn-active-bg: var(--red-tertiary);
 }
 
-/* 悬停条件直接写在组件自己的文件里：body.has-hover 是 JS（initHover）按平台加在 body 上的类，
-   移动端不加。规则跟着组件走，页面侧不必再写一遍 —— 这就是"把 has-hover 收进组件"的做法。
-   Blazor 的 scoped CSS 会把这个后缀属性挂在最后一个复合选择器上，
-   编译产物是 `body.has-hover .ab--pilloutline.ab--danger:hover[b-xxxx]`，命中没问题。 */
-body.has-hover .ab--pilloutline.ab--danger:hover {
-    border-color: var(--red-primary);
+/* 悬停反馈由原生媒体查询控制，仅支持悬停的精细指针设备生效 */
+@media (hover: hover) and (pointer: fine) {
+    .ab--pilloutline.ab--danger:hover {
+        border-color: var(--red-primary);
+    }
 }
 
 /* 数据详情的大按钮：浅底深字，悬停提亮、按下缩放且保持本色（不闪灰） */
@@ -101,8 +100,10 @@ body.has-hover .ab--pilloutline.ab--danger:hover {
     --btn-active-bg: var(--red-tertiary);
 }
 
-body.has-hover .ab--large:hover {
-    filter: brightness(1.2);
+@media (hover: hover) and (pointer: fine) {
+    .ab--large:hover {
+        filter: brightness(1.2);
+    }
 }
 
 .ab--large:active {

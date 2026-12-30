@@ -7,9 +7,9 @@
     flex-direction: column;
     width: min(320px, calc(100vw - 32px));
     max-height: 50vh;
-    background: var(--bg-color);
+    background: var(--surface-elevated);
     border-radius: 12px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    box-shadow: var(--popover-shadow);
     overflow: hidden;
     transform-origin: top right;
     /* 常驻 DOM，只靠 .show 切换状态：开/关都走同一组 transition，动画对称。

@@ -101,8 +101,8 @@
     width: 100%;
     max-height: min(48vh, 360px);
     overflow-y: auto;
-    background: var(--bg-color);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    background: var(--surface-elevated);
+    box-shadow: var(--popover-shadow);
     border-radius: 8px;
     z-index: var(--z-search-panel);
 }

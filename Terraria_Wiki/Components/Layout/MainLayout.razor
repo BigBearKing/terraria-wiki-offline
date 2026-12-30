@@ -222,28 +222,21 @@
         AppService.Init(NavManager, JS);
         await ThemeService.InitIframeThemeAsync(JS);
         // 顶部条的显隐不再走 JS：它是 .main-area 上的 has-top-strip 类，由 Blazor 渲染（见 markup）。
-        // 悬停反馈：桌面加上 has-hover（CSS 里的 `body.has-hover .xxx:hover` 才会生效），
-        // 移动端不加 —— 触屏没有悬停，加了会出现"点完还留着悬停态"。
         if (AppState.IsMobile)
         {
-            await JS.InvokeVoidAsync("initHover", "False");
             await JS.InvokeVoidAsync("setSafeAreaTop", AppState.SafeAreaTop);
             await JS.InvokeVoidAsync("setSafeAreaBottom", AppState.SafeAreaBottom);
             await JS.InvokeVoidAsync("setSafeAreaLeft", AppState.SafeAreaLeft);
             await JS.InvokeVoidAsync("setSafeAreaRight", AppState.SafeAreaRight);
         }
-        else
+        else if (AppState.IsMacCatalyst)
         {
-            await JS.InvokeVoidAsync("initHover", "True");
             // Mac Catalyst 的 safe-area-top 是红绿灯/标题栏高度（由 MainPage 读原生 Insets 写入），
             // 初始化时也要推一次，否则窗口态会一直用 CSS 里的 0，内容压在红绿灯下面。
-            if (AppState.IsMacCatalyst)
-            {
-                await JS.InvokeVoidAsync("setSafeAreaTop", AppState.SafeAreaTop);
-                await JS.InvokeVoidAsync("setSafeAreaBottom", AppState.SafeAreaBottom);
-                await JS.InvokeVoidAsync("setSafeAreaLeft", AppState.SafeAreaLeft);
-                await JS.InvokeVoidAsync("setSafeAreaRight", AppState.SafeAreaRight);
-            }
+            await JS.InvokeVoidAsync("setSafeAreaTop", AppState.SafeAreaTop);
+            await JS.InvokeVoidAsync("setSafeAreaBottom", AppState.SafeAreaBottom);
+            await JS.InvokeVoidAsync("setSafeAreaLeft", AppState.SafeAreaLeft);
+            await JS.InvokeVoidAsync("setSafeAreaRight", AppState.SafeAreaRight);
         }
         // 视口宽高监听：C# 侧据此算出 TopStripAllowed / TopStripVisible（顶部条在不在、标签放哪）
         _ = JS.InvokeVoidAsync("initGlobalScreenListener");

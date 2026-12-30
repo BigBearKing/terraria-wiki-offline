@@ -30,8 +30,8 @@
     margin-right: var(--safe-area-right);
     transition: width 0.3s, left 0.3s;
     height: 50vh;
-    background: var(--bg-color);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    background: var(--surface-elevated);
+    box-shadow: var(--popover-shadow);
     border-radius: 16px;
     z-index: var(--z-log-panel);
 }

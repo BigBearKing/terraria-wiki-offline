@@ -87,18 +87,6 @@
             }
         };
 
-        /* 悬停反馈的开关：桌面加上（有鼠标才该有悬停效果），移动端不加
-           （否则触屏点一下会留着悬停态）。CSS 侧一律写成 `body.has-hover .xxx:hover`，
-           组件自己的 .razor.css 里也是这个写法。 */
-        window.initHover = function (hasHover) {
-            if (hasHover === "True") {
-                document.body.classList.add('has-hover');
-            } else {
-                document.body.classList.remove('has-hover');
-            }
-
-        };
-
         // 顶部条显隐不再需要 JS 开关：它是 .main-area 上的 has-top-strip 类，
         // 由 MainLayout 按 AppState.TopStripVisible 直接渲染（同一份真值、同一帧），
         // 见 variables.css「顶部栈：谁吃顶部安全区」。

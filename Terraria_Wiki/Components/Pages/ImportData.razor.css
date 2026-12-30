@@ -22,9 +22,11 @@
     user-select: none;
 }
 
-.import-dropzone:hover {
-    border-color: var(--blue-primary);
-    background-color: var(--hover-bg);
+@media (hover: hover) and (pointer: fine) {
+    .import-dropzone:hover {
+        border-color: var(--blue-primary);
+        background-color: var(--hover-bg);
+    }
 }
 
 .import-dropzone:active {

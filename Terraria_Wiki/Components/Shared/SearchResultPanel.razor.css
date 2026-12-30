@@ -9,8 +9,8 @@
     overflow-y: auto;
     /* 长标题/长“跳转至”目标不允许把面板撑出横向滚动条 */
     overflow-x: hidden;
-    background: var(--bg-color);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+    background: var(--surface-elevated);
+    box-shadow: var(--popover-shadow);
     border-radius: 8px;
     z-index: var(--z-search-panel); /* 必须比遮罩层高 */
 }

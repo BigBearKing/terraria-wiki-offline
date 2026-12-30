@@ -199,19 +199,20 @@
     text-overflow: clip;
 }
 
-/* 悬停反馈的门由 JS 控制：body.has-hover（MainLayout 按平台调 initHover ——
-   桌面加上、移动端不加，避免触屏点完还留着悬停态）。
-   组件里的 hover 也照这个写法：条件用同一个 body.has-hover，规则归组件自己所有。 */
-body.has-hover .btn:not(:disabled):not(.is-disabled):not(.is-active):not(.is-selected):hover {
-    background-color: var(--btn-hover-bg, var(--hover-bg));
-    color: var(--btn-hover-fg, var(--text-primary));
-}
+/* 悬停反馈由原生媒体查询 @media (hover: hover) and (pointer: fine) 控制：
+   仅具备悬停能力的精细指针设备（鼠标/触摸板）生效，避免纯触屏设备点完留悬停残影。 */
+@media (hover: hover) and (pointer: fine) {
+    .btn:not(:disabled):not(.is-disabled):not(.is-active):not(.is-selected):hover {
+        background-color: var(--btn-hover-bg, var(--hover-bg));
+        color: var(--btn-hover-fg, var(--text-primary));
+    }
 
-/* 选中态在悬停时保持自己的底色/前景，不被上面那条改写 */
-body.has-hover .btn.is-active:hover,
-body.has-hover .btn.is-selected:hover {
-    background-color: var(--btn-bg, transparent);
-    color: var(--btn-fg, inherit);
+    /* 选中态在悬停时保持自己的底色/前景，不被上面那条改写 */
+    .btn.is-active:hover,
+    .btn.is-selected:hover {
+        background-color: var(--btn-bg, transparent);
+        color: var(--btn-fg, inherit);
+    }
 }
 
 /* 按下反馈只此一处：!important 是为了压过历史遗留的 `.button:active`（迁移期两者并存），
