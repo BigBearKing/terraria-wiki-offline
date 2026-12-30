@@ -16,6 +16,7 @@ public static class AndroidPermissionService
             AndroidPermissionType.Network => IsNetworkGranted(),
             AndroidPermissionType.Notifications => IsNotificationGranted(),
             AndroidPermissionType.Background => IsBackgroundGranted(),
+            AndroidPermissionType.Overlay => IsOverlayGranted(),
             _ => false
         };
 
@@ -28,6 +29,9 @@ public static class AndroidPermissionService
                 break;
             case AndroidPermissionType.Background:
                 RequestBackgroundPermission();
+                break;
+            case AndroidPermissionType.Overlay:
+                RequestOverlayPermission();
                 break;
             case AndroidPermissionType.Network:
                 // INTERNET 是 normal 权限：正常情况下安装即授予，系统里既没有运行时弹窗也没有开关，

@@ -103,6 +103,15 @@ namespace Terraria_Wiki
             await ManagerDb.Init();
             // 根据活跃 WikiBook 的 DataFolder 切换 ContentDb 到正确路径，并缓存到 AppState
             var activeBook = await ManagerDb.GetItemAsync<WikiBook>(AppStateManager.ActiveWikiBookId);
+            if (activeBook == null)
+            {
+                var allBooks = await ManagerDb.GetItemsAsync<WikiBook>();
+                activeBook = allBooks.OrderBy(b => b.Id).FirstOrDefault();
+                if (activeBook != null)
+                {
+                    AppStateManager.ActiveWikiBookId = activeBook.Id;
+                }
+            }
             AppStateManager.ActiveWikiBook = activeBook;
 
             // 执行旧版数据迁移（通过判断旧文件是否存在决定是否执行）

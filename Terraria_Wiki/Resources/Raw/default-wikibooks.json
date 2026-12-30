@@ -127,53 +127,5 @@
     "DefaultPageContent": "please download data first",
     "DefaultPageTitle": "Thorium Mod Wiki",
     "DefaultMaxPagesPerMinute": 90
-  },
-  {
-    "Id": 9,
-    "Title": "魂灵中文百科",
-    "Description": "魂灵模组（Spirit Mod）是泰拉瑞亚经典的大型内容拓展模组，加入了超过 1300 件新物品、8 个以上新 Boss、数百种敌怪、全新生物群落与事件，以及独特的任务系统。",
-    "ApiBaseUrl": "https://spiritmod.wiki.gg/zh/api.php",
-    "BaseUrl": "https://spiritmod.wiki.gg",
-    "RedirectListUrl": "/zh/wiki/Special:ListRedirects?limit=5000",
-    "MainNamespace": 0,
-    "AdditionalNamespaces": "",
-    "JunkXPath": "//span[@class='mw-editsection']|//comment()",
-    "Language": "zh",
-    "DataFolder": "Spirit_Wiki_zh",
-    "DefaultPageContent": "请先下载数据",
-    "DefaultPageTitle": "Spirit Mod Wiki",
-    "DefaultMaxPagesPerMinute": 90
-  },
-  {
-    "Id": 10,
-    "Title": "Spirit Mod Wiki",
-    "Description": "The Spirit Mod is a major content mod for Terraria that adds over 1,300 new items, 8+ bosses, hundreds of enemies, new biomes and events, and a dedicated quest system.",
-    "ApiBaseUrl": "https://spiritmod.wiki.gg/api.php",
-    "BaseUrl": "https://spiritmod.wiki.gg",
-    "RedirectListUrl": "/wiki/Special:ListRedirects?limit=5000",
-    "MainNamespace": 0,
-    "AdditionalNamespaces": "",
-    "JunkXPath": "//span[@class='mw-editsection']|//comment()",
-    "Language": "en",
-    "DataFolder": "Spirit_Wiki_en",
-    "DefaultPageContent": "please download data first",
-    "DefaultPageTitle": "Spirit Mod Wiki",
-    "DefaultMaxPagesPerMinute": 90
-  },
-  {
-    "Id": 11,
-    "Title": "旅人归途中文百科",
-    "Description": "旅人归途（Homeward Journey）是泰拉瑞亚的大型内容模组，加入了十余个全新 Boss、深渊等新生态与结构，以及大量风格独特的武器、饰品、NPC 与机制。",
-    "ApiBaseUrl": "https://homewardjourney.wiki.gg/zh/api.php",
-    "BaseUrl": "https://homewardjourney.wiki.gg",
-    "RedirectListUrl": "/zh/wiki/Special:ListRedirects?limit=5000",
-    "MainNamespace": 0,
-    "AdditionalNamespaces": "",
-    "JunkXPath": "//span[@class='mw-editsection']|//comment()",
-    "Language": "zh",
-    "DataFolder": "Homeward_Wiki_zh",
-    "DefaultPageContent": "请先下载数据",
-    "DefaultPageTitle": "Homeward Journey Wiki",
-    "DefaultMaxPagesPerMinute": 90
   }
 ]

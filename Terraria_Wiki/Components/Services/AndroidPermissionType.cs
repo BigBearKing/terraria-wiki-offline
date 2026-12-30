@@ -4,5 +4,6 @@ public enum AndroidPermissionType
 {
     Network,
     Notifications,
-    Background
+    Background,
+    Overlay
 }

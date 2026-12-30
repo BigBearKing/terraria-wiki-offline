@@ -143,6 +143,8 @@
     "Settings.NotificationPermissionDesc": "Used for download and background task notifications",
     "Settings.BackgroundPermission": "Background operation",
     "Settings.BackgroundPermissionDesc": "Allows download tasks to continue in the background",
+    "Settings.OverlayPermission": "Floating window",
+    "Settings.OverlayPermissionDesc": "Allows displaying the floating Wiki over other apps; required to start the floating window",
     "Settings.PermissionGranted": "Granted",
     "Settings.PermissionRequest": "Allow",
     "Settings.Shortcuts": "Shortcuts",

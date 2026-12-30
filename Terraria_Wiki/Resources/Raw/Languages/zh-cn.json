@@ -143,6 +143,8 @@
     "Settings.NotificationPermissionDesc": "用于显示下载任务和后台运行通知",
     "Settings.BackgroundPermission": "后台运行",
     "Settings.BackgroundPermissionDesc": "允许下载任务在后台持续运行",
+    "Settings.OverlayPermission": "悬浮窗权限",
+    "Settings.OverlayPermissionDesc": "允许在其他应用上层显示悬浮窗，未授予时无法启动悬浮窗",
     "Settings.PermissionGranted": "已获取",
     "Settings.PermissionRequest": "点击获取",
     "Settings.Shortcuts": "快捷键",

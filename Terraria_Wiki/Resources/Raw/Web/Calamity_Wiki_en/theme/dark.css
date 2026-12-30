@@ -87,6 +87,9 @@ html.dark{
     --theme-widget-border-color: rgba(255,255,255,0.1) rgba(13,4,2,0.2) rgba(13,4,2,0.2) rgba(255,255,255,0.1);
     --theme-box-border-color: var(--table-separator-color-2);
     --theme-box-background: color-mix(in srgb,var(--wiki-content-background-color--secondary) 60%,transparent);
-    --custom-template-journey-color: #E00B8F
+    --custom-template-journey-color: #E00B8F;
+    --background-color-neutral-subtle: #2c2c2c;
+    --color-emphasized: var(--wiki-content-text-color);
+    --border-color-muted: #444444
 
 }

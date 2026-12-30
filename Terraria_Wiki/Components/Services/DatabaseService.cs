@@ -242,7 +242,11 @@ public class DatabaseService
         var defaultDict = defaultWikiBooks.ToDictionary(book => book.Id);
         foreach (var existing in existingBooks)
         {
-            if (!defaultDict.TryGetValue(existing.Id, out var definition)) continue;
+            if (!defaultDict.TryGetValue(existing.Id, out var definition))
+            {
+                await _db.DeleteAsync(existing);
+                continue;
+            }
 
             bool needsUpdate = false;
             if (existing.Title != definition.Title) { existing.Title = definition.Title; needsUpdate = true; }

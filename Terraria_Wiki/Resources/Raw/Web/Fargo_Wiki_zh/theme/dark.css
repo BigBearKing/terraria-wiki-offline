@@ -61,7 +61,9 @@ html.dark #footer {
 
 
 html.dark {
-    --background-color-base: #3e393d
+    --background-color-base: #3e393d;
+    --background-color-neutral-subtle: #2b2c30;
+    --border-color-muted: #4a4c52
 }
 
 html.dark {

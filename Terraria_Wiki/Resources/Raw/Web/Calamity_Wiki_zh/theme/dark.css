@@ -135,3 +135,17 @@ html.dark .guidetitle{
 html.dark .huiji-css-hook .bottom.footer{
     color: #fff;
 }
+
+html.dark pre,
+html.dark code,
+html.dark .mw-code {
+    background-color: #2b2c30;
+    color: #e6e6e6;
+    border: 1px solid #4a4c52;
+}
+
+html.dark pre code {
+    background-color: transparent;
+    color: inherit;
+    border: none;
+}

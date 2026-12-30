@@ -122,6 +122,8 @@ html.dark {
 }
 html.dark {
   --theme-background: #3e393d;
+  --background-color-neutral-subtle: #2d292c;
+  --border-color-muted: #575156;
 }
 html.dark {
   --theme-top-background: url(/images/main/Theme_Border.png) top left repeat-x; /* the "grass" */

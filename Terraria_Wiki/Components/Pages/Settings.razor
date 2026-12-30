@@ -89,6 +89,17 @@
                         @GetPermissionButtonText(AndroidPermissionType.Background)
                     </ActionButton>
                 </div>
+
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">@Loc.Get("Settings.OverlayPermission")</span>
+                        <span class="setting-desc">@Loc.Get("Settings.OverlayPermissionDesc")</span>
+                    </div>
+                    <ActionButton Disabled="IsPermissionGranted(AndroidPermissionType.Overlay)"
+                                  OnClick="() => RequestPermissionAsync(AndroidPermissionType.Overlay)">
+                        @GetPermissionButtonText(AndroidPermissionType.Overlay)
+                    </ActionButton>
+                </div>
             </div>
         }
         @if (AppState.IsWindows)

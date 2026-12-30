@@ -55,9 +55,6 @@ The app stores the full contents of four wikis — vanilla Terraria, Calamity, F
 | Fargo's Mods Wiki | English | `Fargo_Wiki_en` |
 | 瑟银中文百科 | Chinese | `Thorium_Wiki_zh` |
 | Thorium Mod Wiki | English | `Thorium_Wiki_en` |
-| 魂灵中文百科 | Chinese | `Spirit_Wiki_zh` |
-| Spirit Mod Wiki | English | `Spirit_Wiki_en` |
-| 旅人归途中文百科 | Chinese | `Homeward_Wiki_zh` |
 
 ## Supported Platforms
 
@@ -196,8 +193,6 @@ The other target frameworks are `net11.0-android`, `net11.0-ios` and `net11.0-ma
   - [Calamity Chinese Wiki](https://calamity.huijiwiki.com) (Chinese)
   - [Fargo's Mods Wiki](https://fargosmods.wiki.gg) (Chinese / English)
   - [Thorium Mod Wiki](https://thoriummod.wiki.gg) (Chinese / English)
-  - [Spirit Mod Wiki](https://spiritmod.wiki.gg) (Chinese / English)
-  - [Homeward Journey Wiki](https://homewardjourney.wiki.gg/zh) (Chinese)
 - [.NET MAUI](https://github.com/dotnet/maui) and [Blazor](https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor) (11.0.0-rc.2): cross-platform UI and frontend component frameworks.
 - [Microsoft.Web.WebView2](https://learn.microsoft.com/microsoft-edge/webview2/) (1.0.4191.47): WebView engine on Windows.
 - [HtmlAgilityPack](https://github.com/zzzprojects/html-agility-pack) (1.12.4): page data cleaning and parsing.

@@ -253,7 +253,11 @@
                 return;
             }
 
-            Terraria_Wiki.Platforms.Android.FloatingWikiService.Start(global::Android.App.Application.Context);
+            if (!Terraria_Wiki.Platforms.Android.FloatingWikiService.Start(global::Android.App.Application.Context))
+            {
+                CloseMoreList();
+                return;
+            }
             Platform.CurrentActivity?.MoveTaskToBack(true);
             isOpen = true;
             barActive = false;

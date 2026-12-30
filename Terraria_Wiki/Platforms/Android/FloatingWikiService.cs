@@ -93,14 +93,18 @@ public sealed partial class FloatingWikiService : Service
 
     public override IBinder? OnBind(Intent? intent) => null;
 
-    public static void Start(Context context)
+    public static bool Start(Context context)
     {
+        if (!AndroidPermissionService.IsOverlayGranted())
+            return false;
+
         var intent = new Intent(context, typeof(FloatingWikiService));
         intent.SetAction(ActionStart);
         if (Build.VERSION.SdkInt >= BuildVersionCodes.O)
             context.StartForegroundService(intent);
         else
             context.StartService(intent);
+        return true;
     }
 
     public static void Stop(Context context)
