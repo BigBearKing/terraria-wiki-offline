@@ -746,13 +746,15 @@
      */
     function changeTheme(isDarkTheme) {
         const root = document.documentElement;
-        if (isDarkTheme == "True") {
+        const isDark = isDarkTheme === true || String(isDarkTheme).toLowerCase() === "true";
+        if (isDark) {
             root.classList.remove("light", "view-light", "skin-theme-clientpref-day");
             root.classList.add("dark", "view-dark", "skin-theme-clientpref-night");
         } else {
             root.classList.remove("dark", "view-dark", "skin-theme-clientpref-night");
             root.classList.add("light", "view-light", "skin-theme-clientpref-day");
         }
+        window.dispatchEvent(new CustomEvent("wiki-theme-changed", { detail: { isDark } }));
     }
 
     /**
@@ -950,51 +952,53 @@
             }
 
             /* ---- MediaWiki 可折叠元素（jquery.makeCollapsible.styles）----
-               离线包没有 ResourceLoader，核心样式表也没打包。这里补上 wiki.gg 实际
-               下发的规则，否则 <button> 会带浏览器默认外观（灰底圆角+外框）。 */
-            .mw-collapsible-toggle {
-                float: right;
-                -webkit-user-select: none;
-                user-select: none;
-                cursor: pointer;
-            }
+               放入最低层 @layer mw-defaults，确保既兼容未分层老站，又不会压穿
+               通用阅读壳 @layer site-styles 中的自定义折叠箭头/隐藏括号规则。 */
+            @layer mw-defaults {
+                .mw-collapsible-toggle {
+                    float: right;
+                    -webkit-user-select: none;
+                    user-select: none;
+                    cursor: pointer;
+                }
 
-            .mw-collapsible-toggle-default {
-                -webkit-appearance: none;
-                appearance: none;
-                background: none;
-                margin: 0;
-                padding: 0;
-                border: 0;
-                font: inherit;
-                cursor: pointer;
-            }
+                .mw-collapsible-toggle-default {
+                    -webkit-appearance: none;
+                    appearance: none;
+                    background: none;
+                    margin: 0;
+                    padding: 0;
+                    border: 0;
+                    font: inherit;
+                    cursor: pointer;
+                }
 
-            .mw-collapsible-toggle-default .mw-collapsible-text {
-                /* 依次回退到各 wiki 自己的链接色变量，都没有则继承 */
-                color: var(--color-link, var(--wiki-content-link-color, var(--theme-link-color, inherit)));
-                text-decoration: none;
-            }
+                .mw-collapsible-toggle-default .mw-collapsible-text {
+                    /* 依次回退到各 wiki 自己的链接色变量，都没有则继承 */
+                    color: var(--color-link, var(--wiki-content-link-color, var(--theme-link-color, inherit)));
+                    text-decoration: none;
+                }
 
-            .mw-collapsible-toggle-default .mw-collapsible-text:hover,
-            .mw-collapsible-toggle-default .mw-collapsible-text:active {
-                text-decoration: underline;
-            }
+                .mw-collapsible-toggle-default .mw-collapsible-text:hover,
+                .mw-collapsible-toggle-default .mw-collapsible-text:active {
+                    text-decoration: underline;
+                }
 
-            .mw-collapsible-toggle-default::before {
-                content: '[';
-            }
+                .mw-collapsible-toggle-default::before {
+                    content: '[';
+                }
 
-            .mw-collapsible-toggle-default::after {
-                content: ']';
-            }
+                .mw-collapsible-toggle-default::after {
+                    content: ']';
+                }
 
-            .mw-customtoggle {
-                cursor: pointer;
-            }
+                .mw-customtoggle {
+                    cursor: pointer;
+                }
 
-            caption .mw-collapsible-toggle {
-                float: none;
+                caption .mw-collapsible-toggle {
+                    float: none;
+                }
             }
             `;
             document.head.appendChild(style);

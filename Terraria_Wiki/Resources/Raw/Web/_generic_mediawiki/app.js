@@ -363,9 +363,45 @@ function refresh() {
     document.querySelectorAll('table.wikitable, table.sortable').forEach(emulateTHeadAndFoot);
     initSortableTables();
     window.wikiApp.initHandyScrollForTables();
+    window.appleThemeEngine?.refreshInline?.();
+}
+
+function applyUniversalTheme(isDark) {
+    window.appleThemeEngine?.apply?.(Boolean(isDark));
+}
+
+function initUniversalThemeEngine() {
+    if (window._universalThemeInitialized) return;
+    window._universalThemeInitialized = true;
+
+    window.addEventListener("wiki-theme-changed", (event) => {
+        const isDark = Boolean(event?.detail?.isDark);
+        requestAnimationFrame(() => applyUniversalTheme(isDark));
+    });
+
+    const applyInitial = () => {
+        const root = document.documentElement;
+        if (root.classList.contains("dark")) {
+            applyUniversalTheme(true);
+        } else if (root.classList.contains("light")) {
+            applyUniversalTheme(false);
+        } else {
+            const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false;
+            root.classList.add(prefersDark ? "dark" : "light");
+            applyUniversalTheme(prefersDark);
+        }
+    };
+
+    if (document.readyState === "complete") {
+        requestAnimationFrame(applyInitial);
+    } else {
+        window.addEventListener("load", () => requestAnimationFrame(applyInitial), { once: true });
+    }
 }
 
 async function bootstrap() {
+    initUniversalThemeEngine();
+
     let activeConfig = {
         title: "Wiki",
         homePage: "Main Page",

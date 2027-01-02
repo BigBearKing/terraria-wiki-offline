@@ -10,15 +10,60 @@
  *   @layer generic-overrides，不干预任何正文排版细节。
  * ============================================================ */
 
-@layer site-styles, generic-overrides;
+@layer mw-defaults, site-styles, generic-overrides;
 
 @layer generic-overrides {
+    /* 0. Apple HIG 4 级亮/暗色阶语义 Token（与宿主 variables.css 严格同源） */
+    html,
+    html.light {
+        --ws-surface-0: #ffffff;
+        --ws-surface-1: #f2f2f7;
+        --ws-surface-2: #e5e5ea;
+        --ws-surface-3: #d1d1d6;
+        --ws-fill-1: rgba(120, 120, 128, 0.08);
+        --ws-fill-2: rgba(120, 120, 128, 0.16);
+        --ws-text-primary: #1d1d1f;
+        --ws-text-secondary: rgba(60, 60, 67, 0.68);
+        --ws-link: #0066cc;
+        --ws-link-visited: #5856d6;
+        --ws-red: #ff3b30;
+        --ws-separator: rgba(60, 60, 67, 0.22);
+        --ws-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(60, 60, 67, 0.12);
+        color-scheme: light;
+        background: #f5f5f7 url("images/bg-light.webp") center center / cover no-repeat fixed !important;
+        color: var(--ws-text-primary);
+    }
+
+    html.dark {
+        --ws-surface-0: #1c1c1e;
+        --ws-surface-1: #2c2c2e;
+        --ws-surface-2: #3a3a3c;
+        --ws-surface-3: #48484a;
+        --ws-fill-1: rgba(255, 255, 255, 0.06);
+        --ws-fill-2: rgba(255, 255, 255, 0.13);
+        --ws-text-primary: #f2eee6;
+        --ws-text-secondary: rgba(235, 232, 226, 0.66);
+        --ws-link: #64d2ff;
+        --ws-link-visited: #8edcff;
+        --ws-red: #ff453a;
+        --ws-separator: rgba(84, 84, 88, 0.65);
+        --ws-card-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+        color-scheme: dark;
+        background: #141418 url("images/bg-dark.webp") center center / cover no-repeat fixed !important;
+        color: var(--ws-text-primary);
+    }
+
     /* 1. 根容器与外层居中壳体（对齐官方站收起侧边栏宽度与三级响应边距） */
     html,
     body {
         margin: 0;
         padding: 0;
         -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        background: transparent !important;
+        color: var(--ws-text-primary);
     }
 
     .content-wrapper,
@@ -33,7 +78,7 @@
         padding: 16px 24px 40px;
     }
 
-    /* 2. 顶部站点 Logo 槽位：流式居中 + 等比缩放（脱离原站 absolute / transform 与侧边栏 100% auto 拉伸） */
+    /* 2. 顶部站点 Logo 槽位：流式居中 + 等比缩放 + 舒展上下留白 */
     #p-logo {
         position: static;
         transform: none;
@@ -47,7 +92,7 @@
         background-size: contain;
         background-position: center center;
         background-repeat: no-repeat;
-        margin: 0 auto 12px;
+        margin: 12px auto 24px;
     }
 
     #p-logo .mw-wiki-logo {
@@ -58,7 +103,7 @@
         background-repeat: no-repeat;
     }
 
-    /* 3. 卡片顶边装饰条（清除 Vector Legacy 默认 margin-top:-5em/margin-left:10em；无站点变量时高度为 0 自动隐形） */
+    /* 3. 卡片顶边装饰条（仅站点定义了 --theme-top-background-height 如泰拉草坪时显现，否则 0px 隐形） */
     #mw-head-base {
         display: block;
         width: 100%;
@@ -69,21 +114,28 @@
         z-index: 2;
     }
 
-    /* 4. 主内容卡片与页脚整体衔接（覆盖原站为侧边栏预留的左右外边距） */
+    /* 4. 主内容卡片与页脚整体衔接（统一 Apple Surface 0 卡片 + 柔和阴影；上内边距自动避让草坪等顶边装饰条） */
     #content.mw-body {
         margin-left: 0;
         margin-right: 0;
-        border-radius: var(--theme-widget-border-radius, 6px) var(--theme-widget-border-radius, 6px) 0 0;
-        box-shadow: var(--theme-widget-shadow, none);
+        padding-top: calc(var(--layout-padding-y, 20px) + var(--theme-top-background-height, 0px) + 8px);
+        background: var(--ws-surface-0);
+        color: var(--ws-text-primary);
+        border: 1px solid var(--ws-separator);
+        border-bottom: 0;
+        border-radius: 12px 12px 0 0;
+        box-shadow: var(--ws-card-shadow);
     }
 
     #footer.mw-footer {
         clear: both;
         margin: 0;
         padding: 14px var(--layout-padding-x, 24px);
-        background: var(--theme-background, transparent);
-        border-radius: 0 0 var(--theme-widget-border-radius, 6px) var(--theme-widget-border-radius, 6px);
-        box-shadow: var(--theme-inner-shadow, none), var(--theme-widget-shadow, none);
+        background: var(--ws-surface-1);
+        color: var(--ws-text-secondary);
+        border: 1px solid var(--ws-separator);
+        border-radius: 0 0 12px 12px;
+        box-shadow: var(--ws-card-shadow);
         font-size: 0.86em;
     }
 
@@ -107,6 +159,10 @@
     @media (max-width: 900px) {
         .content-wrapper {
             padding: 10px 0 0;
+        }
+
+        #p-logo {
+            margin: 8px auto 16px;
         }
 
         #content.mw-body,
@@ -142,6 +198,17 @@
 
     .tabber--live > .tabber__section > .tabber__panel--active {
         display: block;
+    }
+
+    /* 音频小喇叭图标（Audio.svg）统一随 Apple 亮/暗底色保持清晰对比度 */
+    html.light .sound .sound-title::after,
+    html.light .sound::after {
+        filter: brightness(0) saturate(100%) opacity(0.75);
+    }
+
+    html.dark .sound .sound-title::after,
+    html.dark .sound::after {
+        filter: brightness(0) invert(1) opacity(0.85);
     }
 
     /* 7. 中窄屏防溢出与移动端取消左右浮动挤压 */
