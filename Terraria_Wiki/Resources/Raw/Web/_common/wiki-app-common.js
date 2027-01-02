@@ -745,12 +745,13 @@
      * @param {string|boolean} isDarkTheme 是否深色（"True"/"False" 或布尔值）
      */
     function changeTheme(isDarkTheme) {
+        const root = document.documentElement;
         if (isDarkTheme == "True") {
-            document.documentElement.classList.remove("light");
-            document.documentElement.classList.add("dark");
+            root.classList.remove("light", "view-light", "skin-theme-clientpref-day");
+            root.classList.add("dark", "view-dark", "skin-theme-clientpref-night");
         } else {
-            document.documentElement.classList.remove("dark");
-            document.documentElement.classList.add("light");
+            root.classList.remove("dark", "view-dark", "skin-theme-clientpref-night");
+            root.classList.add("light", "view-light", "skin-theme-clientpref-day");
         }
     }
 

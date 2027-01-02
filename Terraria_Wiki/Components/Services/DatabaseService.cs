@@ -173,6 +173,12 @@ public class DatabaseService
             ["DefaultPageTitle"] = "TEXT",
             ["DefaultMaxPagesPerMinute"] = "INTEGER DEFAULT 0",
             ["CustomMaxPagesPerMinute"] = "INTEGER",
+            ["IsCustom"] = "INTEGER DEFAULT 0",
+            ["SiteProfile"] = "TEXT DEFAULT ''",
+            ["ArticlePath"] = "TEXT DEFAULT ''",
+            ["FetchMode"] = "INTEGER DEFAULT 0",
+            ["IconDataUrl"] = "TEXT DEFAULT ''",
+            ["SiteCopyright"] = "TEXT DEFAULT ''",
         };
 
         // ★ 先读取现有列，只对真正缺失的列执行 ALTER。
@@ -219,16 +225,7 @@ public class DatabaseService
 
     private async Task SeedWikiBooksAsync()
     {
-        await using var stream = await FileSystem.OpenAppPackageFileAsync("default-wikibooks.json");
-        var defaultWikiBooks = await System.Text.Json.JsonSerializer.DeserializeAsync(
-                stream, DbJsonContext.Persistence.ListWikiBook)
-            ?? throw new InvalidDataException("默认 WikiBook 配置不能为空。");
-
-        if (defaultWikiBooks.Count == 0 || defaultWikiBooks.Any(book => book.Id <= 0)
-            || defaultWikiBooks.Select(book => book.Id).Distinct().Count() != defaultWikiBooks.Count)
-        {
-            throw new InvalidDataException("默认 WikiBook 配置必须包含有效且唯一的 ID。");
-        }
+        var defaultWikiBooks = BuiltInWikiBooks.CreateDefaults();
 
         var existingBooks = await _db.Table<WikiBook>().ToListAsync();
         var existingIds = existingBooks.Select(book => book.Id).ToHashSet();
@@ -242,6 +239,10 @@ public class DatabaseService
         var defaultDict = defaultWikiBooks.ToDictionary(book => book.Id);
         foreach (var existing in existingBooks)
         {
+            // 用户自定义 Wiki 独立维护，种子同步不得覆盖或删除
+            if (existing.IsCustom || existing.Id >= FirstCustomWikiId)
+                continue;
+
             if (!defaultDict.TryGetValue(existing.Id, out var definition))
             {
                 await _db.DeleteAsync(existing);
@@ -263,6 +264,9 @@ public class DatabaseService
             if (existing.DefaultPageContent != definition.DefaultPageContent) { existing.DefaultPageContent = definition.DefaultPageContent; needsUpdate = true; }
             if (existing.DefaultPageTitle != definition.DefaultPageTitle) { existing.DefaultPageTitle = definition.DefaultPageTitle; needsUpdate = true; }
             if (existing.DefaultMaxPagesPerMinute != definition.DefaultMaxPagesPerMinute) { existing.DefaultMaxPagesPerMinute = definition.DefaultMaxPagesPerMinute; needsUpdate = true; }
+            if (existing.SiteProfile != definition.SiteProfile) { existing.SiteProfile = definition.SiteProfile; needsUpdate = true; }
+            if (existing.ArticlePath != definition.ArticlePath) { existing.ArticlePath = definition.ArticlePath; needsUpdate = true; }
+            if (existing.FetchMode != definition.FetchMode) { existing.FetchMode = definition.FetchMode; needsUpdate = true; }
 
             if (needsUpdate)
             {
@@ -270,6 +274,74 @@ public class DatabaseService
             }
         }
     }
+
+    /// <summary>自定义 WikiBook 起始 ID（1–999 保留给内置站点）。</summary>
+    public const int FirstCustomWikiId = 1001;
+
+    /// <summary>按规范化后的 ApiBaseUrl 查找已有 WikiBook（含内置与自定义），用于添加前判重。</summary>
+    public async Task<WikiBook?> FindWikiBookByApiUrlAsync(string apiBaseUrl)
+    {
+        await Init();
+        var normalized = NormalizeApiUrl(apiBaseUrl);
+        if (string.IsNullOrEmpty(normalized))
+            return null;
+
+        var allBooks = await _db.Table<WikiBook>().ToListAsync();
+        return allBooks.FirstOrDefault(b =>
+            string.Equals(NormalizeApiUrl(b.ApiBaseUrl), normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// 添加一个用户自定义 WikiBook：自动校验重复、分配 ID（≥ 1001）并确保 DataFolder 唯一。
+    /// </summary>
+    public async Task<WikiBook> AddCustomWikiBookAsync(WikiBook book)
+    {
+        await Init();
+        if (Mode != DbMode.Manager)
+            throw new InvalidOperationException("只能在 ManagerDb 上添加自定义 WikiBook。");
+        if (string.IsNullOrWhiteSpace(book.ApiBaseUrl))
+            throw new ArgumentException("ApiBaseUrl 不能为空。", nameof(book));
+        if (string.IsNullOrWhiteSpace(book.Title))
+            throw new ArgumentException("Title 不能为空。", nameof(book));
+        if (string.IsNullOrWhiteSpace(book.DataFolder))
+            throw new ArgumentException("DataFolder 不能为空。", nameof(book));
+
+        var allBooks = await _db.Table<WikiBook>().ToListAsync();
+        var normalizedApi = NormalizeApiUrl(book.ApiBaseUrl);
+        if (allBooks.Any(b => string.Equals(NormalizeApiUrl(b.ApiBaseUrl), normalizedApi, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException($"该站点已存在（{book.ApiBaseUrl}）。");
+        }
+
+        var existingIds = allBooks.Select(b => b.Id).ToHashSet();
+        if (book.Id < FirstCustomWikiId || existingIds.Contains(book.Id))
+        {
+            int maxId = allBooks.Count == 0 ? 0 : allBooks.Max(b => b.Id);
+            book.Id = Math.Max(FirstCustomWikiId, maxId + 1);
+        }
+
+        var existingFolders = allBooks
+            .Select(b => b.DataFolder)
+            .Where(f => !string.IsNullOrWhiteSpace(f))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var baseFolder = book.DataFolder.Trim();
+        var candidateFolder = baseFolder;
+        int suffix = 2;
+        while (existingFolders.Contains(candidateFolder))
+        {
+            candidateFolder = $"{baseFolder}_{suffix++}";
+        }
+
+        book.DataFolder = candidateFolder;
+        book.IsCustom = true;
+        await _db.InsertAsync(book);
+        return book;
+    }
+
+    private static string NormalizeApiUrl(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? string.Empty : url.Trim().TrimEnd('/');
+
     private async Task SeedWikiPageAsync(WikiBook? seedBook = null)
     {
         var defaultTitle = seedBook?.DefaultPageTitle ?? seedBook?.Title;

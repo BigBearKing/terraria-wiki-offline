@@ -171,12 +171,32 @@ namespace Terraria_Wiki.Services
             IframeBridge.Actions["CopyTextToClipboard"] = CopyTextToClipboardAsync;
             IframeBridge.Actions["CopyImageToClipboard"] = CopyImageToClipboardAsync;
             IframeBridge.Actions["GetIframeLocalization"] = GetIframeLocalizationAsync;
+            IframeBridge.Actions["GetActiveWikiConfig"] = GetActiveWikiConfigAsync;
         }
 
         private Task<string> GetIframeLocalizationAsync(string _)
         {
             var translations = App.Localization!.GetWebTranslations();
             return Task.FromResult(IframeBridge.ObjToJson(translations));
+        }
+
+        private Task<string> GetActiveWikiConfigAsync(string _)
+        {
+            var book = App.AppStateManager?.ActiveWikiBook;
+            var config = new ActiveWikiConfig
+            {
+                Title = book?.Title ?? string.Empty,
+                HomePage = !string.IsNullOrWhiteSpace(book?.DefaultPageTitle)
+                    ? book.DefaultPageTitle
+                    : (book?.Title ?? string.Empty),
+                BaseUrl = book?.BaseUrl ?? string.Empty,
+                ApiBaseUrl = book?.ApiBaseUrl ?? string.Empty,
+                ArticlePath = book?.ArticlePath ?? string.Empty,
+                Language = book?.Language ?? string.Empty,
+                Copyright = book?.SiteCopyright ?? string.Empty,
+                SiteProfile = book?.SiteProfile ?? string.Empty,
+            };
+            return Task.FromResult(IframeBridge.ObjToJson(config));
         }
 
         private Task<string> SyncCurrentWikiPageAsync(string title)

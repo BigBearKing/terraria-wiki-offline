@@ -41,6 +41,9 @@ namespace Terraria_Wiki.Services
         private string _baseApiUrl;
         private string _baseUrl;
         private string _redirectStartUrl;
+        private string _articlePath = string.Empty;
+        private WikiFetchMode _fetchMode = WikiFetchMode.Api;
+        private bool _isCustomWiki;
         private int _mainNamespace;
         private List<int> _additionalNamespaces = [];
         private string _junkXPath;
@@ -864,19 +867,108 @@ namespace Terraria_Wiki.Services
             if (App.AppStateManager.CurrentDownloadTask?.WikiId == wikiId)
                 App.AppStateManager.CurrentDownloadTask = null;
 
-            await App.ManagerDb.DeleteItemAsync<WikiBook>(wikiId);
-
-            if (isActiveWiki)
+            if (wikiBook.IsCustom)
             {
-                await App.ManagerDb.Init(true);
-                await App.ContentDb.ReconnectAsync();
-                await App.ContentDb.Init(true, App.AppStateManager.ActiveWikiBook);
-                App.AppStateManager.ResetWikiNavigation();
-                await AppService.WikiRefreshAsync();
+                // 自定义 Wiki 仅删除已下载数据库并重置统计状态，保留站点配置卡片
+                wikiBook.IsPageDownloaded = false;
+                wikiBook.IsResourceDownloaded = false;
+                wikiBook.PageCount = 0;
+                wikiBook.ResourceCount = 0;
+                wikiBook.RedirectCount = 0;
+                wikiBook.DataSize = 0;
+                wikiBook.UpdateTime = default;
+                await App.ManagerDb.SaveItemAsync(wikiBook);
+
+                if (isActiveWiki)
+                {
+                    App.AppStateManager.ActiveWikiBook = wikiBook;
+                    await App.ContentDb.ReconnectAsync();
+                    await App.ContentDb.Init(true, wikiBook);
+                    App.AppStateManager.ResetWikiNavigation();
+                    await AppService.WikiRefreshAsync();
+                }
+            }
+            else
+            {
+                await App.ManagerDb.DeleteItemAsync<WikiBook>(wikiId);
+
+                if (isActiveWiki)
+                {
+                    await App.ManagerDb.Init(true);
+                    await App.ContentDb.ReconnectAsync();
+                    await App.ContentDb.Init(true, App.AppStateManager.ActiveWikiBook);
+                    App.AppStateManager.ResetWikiNavigation();
+                    await AppService.WikiRefreshAsync();
+                }
             }
 
             _log.Success(_loc.Get("DataService.Log.DatabaseDeleted"));
             App.AppStateManager?.TriggerAlert(_loc.Get("Common.Notice"), _loc.Get("DataService.Log.DatabaseDeleted"));
+        }
+
+        /// <summary>
+        /// 彻底移除一个用户自定义 Wiki（删除其全部任务、本地数据目录与 ManagerDb 中的配置记录）。
+        /// 若当前正浏览该 Wiki，会自动切回首个内置 Wiki。
+        /// </summary>
+        public async Task RemoveCustomWikiAsync(int wikiId)
+            => await _taskRunner.RunAsync(
+                AppTaskType.DeleteData,
+                _ => RemoveCustomWikiCoreAsync(wikiId),
+                access: AppTaskAccess.Exclusive,
+                wikiId: wikiId);
+
+        private async Task RemoveCustomWikiCoreAsync(int wikiId)
+        {
+            var wikiBook = await App.ManagerDb!.GetItemAsync<WikiBook>(wikiId);
+            if (wikiBook is null)
+                throw new InvalidOperationException($"WikiBook {wikiId} 不存在。");
+            if (!wikiBook.IsCustom)
+                throw new InvalidOperationException("内置 Wiki 不支持移除，请使用删除数据库功能。");
+
+            var downloadTasks = (await App.ManagerDb.GetItemsAsync<AppTask>())
+                .Where(task => task.WikiId == wikiId)
+                .ToList();
+            var targetDataDirectory = Path.Combine(_storagePath.RootPath, wikiBook.DataFolder);
+            var wikiTaskRecordsDirectory = WikiTaskRecordsDir(wikiId);
+            var isActiveWiki = App.AppStateManager!.ActiveWikiBookId == wikiId;
+
+            if (isActiveWiki)
+                await App.ContentDb!.CloseConnection();
+
+            await Task.Run(() =>
+            {
+                foreach (var appTask in downloadTasks)
+                {
+                    if (!string.IsNullOrWhiteSpace(appTask.TaskDirectory) && Directory.Exists(appTask.TaskDirectory))
+                        Directory.Delete(appTask.TaskDirectory, true);
+                }
+
+                if (Directory.Exists(wikiTaskRecordsDirectory))
+                    Directory.Delete(wikiTaskRecordsDirectory, true);
+
+                if (Directory.Exists(targetDataDirectory))
+                    Directory.Delete(targetDataDirectory, true);
+            });
+
+            foreach (var appTask in downloadTasks)
+                await App.ManagerDb.DeleteItemAsync<AppTask>(appTask.Id);
+
+            if (App.AppStateManager.CurrentDownloadTask?.WikiId == wikiId)
+                App.AppStateManager.CurrentDownloadTask = null;
+
+            await App.ManagerDb.DeleteItemAsync<WikiBook>(wikiId);
+
+            if (isActiveWiki)
+            {
+                var remaining = await App.ManagerDb.GetItemsAsync<WikiBook>();
+                var fallback = remaining.FirstOrDefault(b => !b.IsCustom) ?? remaining.FirstOrDefault();
+                if (fallback is not null)
+                {
+                    await AppService.SwitchWikiBookAsync(fallback.Id);
+                }
+            }
+
+            _log.Success($"已移除自定义 Wiki：{wikiBook.Title}");
         }
         public void DeleteDataDirectory()
         {
@@ -885,15 +977,16 @@ namespace Terraria_Wiki.Services
         }
 
         /// <summary>
-        /// 灰机 Wiki 的 api.php 已启用付费/审批门禁（huiji-gate-denied / huiji-gate-ui），
-        /// 但普通 HTML 网页（特殊:所有页面、词条页）可匿名直接获取，因此直接走 HTML 抓取。
+        /// 判断站点是否需要走 HTML 网页抓取模式（显式配置为 Html 模式，或灰机 Wiki 启用了 api.php 门禁）。
         /// </summary>
         public static bool UsesHtmlScraping(WikiBook? wiki) =>
             wiki is not null &&
-            ((!string.IsNullOrEmpty(wiki.BaseUrl) && wiki.BaseUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase)) ||
+            (wiki.EffectiveFetchMode == WikiFetchMode.Html ||
+             (!string.IsNullOrEmpty(wiki.BaseUrl) && wiki.BaseUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase)) ||
              (!string.IsNullOrEmpty(wiki.ApiBaseUrl) && wiki.ApiBaseUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase)));
 
         private bool ShouldUseHtmlScraping() =>
+            _fetchMode == WikiFetchMode.Html ||
             (!string.IsNullOrEmpty(_baseUrl) && _baseUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase)) ||
             (!string.IsNullOrEmpty(_baseApiUrl) && _baseApiUrl.Contains("huijiwiki.com", StringComparison.OrdinalIgnoreCase));
 
@@ -1123,6 +1216,14 @@ namespace Terraria_Wiki.Services
 
         private async Task FetchWikiRedirectsListAsync(CancellationToken cancellationToken = default)
         {
+            // 自定义 Wiki（或未配置 HTML 重定向页的 API 站点）优先使用 MediaWiki 标准 API 拉取重定向，
+            // 跨语言通用，不依赖各语言 Special:ListRedirects 的 URL 写法与 HTML 结构。
+            if (!ShouldUseHtmlScraping() && (_isCustomWiki || string.IsNullOrWhiteSpace(_redirectStartUrl)))
+            {
+                await FetchWikiRedirectsViaApiAsync(cancellationToken);
+                return;
+            }
+
             string nextUrl = _redirectStartUrl;
             int pageCount = 1;
             int totalRedirects = 0;
@@ -1198,6 +1299,98 @@ namespace Terraria_Wiki.Services
                 }
 
             }
+        }
+
+        private async Task FetchWikiRedirectsViaApiAsync(CancellationToken cancellationToken = default)
+        {
+            int pageCount = 1;
+            int totalRedirects = 0;
+            bool useTls = App.AppStateManager?.ActiveWikiBook?.UseTls == true;
+
+            await UpdateListProgressAsync(0, 0);
+            _log.Info(_loc.Get("DataService.Log.FetchingRedirects"));
+
+            var namespaceQueue = new Queue<int>();
+            namespaceQueue.Enqueue(_mainNamespace);
+            foreach (var ns in _additionalNamespaces)
+                namespaceQueue.Enqueue(ns);
+
+            while (namespaceQueue.Count > 0)
+            {
+                int currentNs = namespaceQueue.Dequeue();
+                string? gapContinue = null;
+                int retry = 0;
+                string baseQueryUrl =
+                    $"{_baseApiUrl}?action=query&format=json&generator=allpages&gapnamespace={currentNs}&gapfilterredir=redirects&gaplimit=max&redirects=1";
+
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string requestUrl = string.IsNullOrEmpty(gapContinue)
+                        ? baseQueryUrl
+                        : $"{baseQueryUrl}&gapcontinue={Uri.EscapeDataString(gapContinue)}";
+
+                    try
+                    {
+                        string json = await NetworkService.GetStringAsync(requestUrl, useTls: useTls, cancellationToken: cancellationToken);
+                        using var doc = JsonDocument.Parse(json);
+
+                        var batch = new List<WikiRedirect>();
+                        if (doc.RootElement.TryGetProperty("query", out var queryEl) &&
+                            queryEl.TryGetProperty("redirects", out var redirectsEl) &&
+                            redirectsEl.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var item in redirectsEl.EnumerateArray())
+                            {
+                                string? fromTitle = item.TryGetProperty("from", out var fromEl) ? fromEl.GetString() : null;
+                                string? toTitle = item.TryGetProperty("to", out var toEl) ? toEl.GetString() : null;
+                                string? toFragment = item.TryGetProperty("tofragment", out var fragEl) ? fragEl.GetString() : null;
+
+                                if (string.IsNullOrWhiteSpace(fromTitle) || string.IsNullOrWhiteSpace(toTitle))
+                                    continue;
+
+                                string target = string.IsNullOrWhiteSpace(toFragment) ? toTitle : $"{toTitle}#{toFragment}";
+                                batch.Add(new WikiRedirect { FromName = fromTitle, ToTarget = target });
+                                totalRedirects++;
+                            }
+                        }
+
+                        if (batch.Count > 0)
+                            await App.ContentDb!.SaveItemsAsync(batch);
+
+                        await UpdateListProgressAsync(
+                            0.49 * (1 - 1d / (pageCount + 1)),
+                            totalRedirects);
+                        _log.Info(_loc.Get("DataService.Log.PageParsed", pageCount));
+
+                        retry = 0;
+                        if (doc.RootElement.TryGetProperty("continue", out var continueEl) &&
+                            continueEl.TryGetProperty("gapcontinue", out var nextContinueEl))
+                        {
+                            gapContinue = nextContinueEl.GetString();
+                            pageCount++;
+                            await Task.Delay(300, cancellationToken);
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        if (++retry > _maxRetryAttempts)
+                        {
+                            _log.Error(_loc.Get("DataService.Log.RedirectsFetchFailed", _maxRetryAttempts, ex.Message));
+                            throw;
+                        }
+                        _log.Error(_loc.Get("DataService.Log.RedirectsFetchError", retry, _maxRetryAttempts));
+                        await Task.Delay(1000, cancellationToken);
+                    }
+                }
+            }
+
+            await UpdateListProgressAsync(0.5, totalRedirects);
+            _log.Success(_loc.Get("DataService.Log.RedirectsFetched", totalRedirects));
         }
 
         private async Task UpdateListProgressAsync(double progress, int itemsFetched)
@@ -1674,6 +1867,18 @@ namespace Terraria_Wiki.Services
             var encodedTitle = string.Join(
                 "/",
                 title.Replace(' ', '_').Split('/').Select(Uri.EscapeDataString));
+
+            if (!string.IsNullOrWhiteSpace(_articlePath) &&
+                _articlePath.Contains("$1", StringComparison.Ordinal))
+            {
+                string relative = _articlePath.Replace("$1", encodedTitle, StringComparison.Ordinal);
+                if (relative.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    relative.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    return relative;
+
+                return _baseUrl.TrimEnd('/') + (relative.StartsWith('/') ? relative : "/" + relative);
+            }
+
             if (!string.IsNullOrEmpty(_baseApiUrl) &&
                 _baseApiUrl.EndsWith("/api.php", StringComparison.OrdinalIgnoreCase))
             {
@@ -1726,6 +1931,19 @@ namespace Terraria_Wiki.Services
                     return;
                 }
 
+                // 跳过外链、跨站 interwiki 链接与非页面协议，避免误转为站内 data-wiki 死链
+                string cssClass = n.GetAttributeValue("class", "");
+                if (cssClass.Contains("external", StringComparison.OrdinalIgnoreCase) ||
+                    cssClass.Contains("extiw", StringComparison.OrdinalIgnoreCase) ||
+                    href.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    href.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                    href.StartsWith("//", StringComparison.Ordinal) ||
+                    href.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
+                    href.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
                 // 把 #锚点 合并进 title，作为站内跳转目标（含锚点定位）
                 int hashIndex = href.IndexOf('#');
                 if (hashIndex >= 0)
@@ -1769,17 +1987,23 @@ namespace Terraria_Wiki.Services
                 foreach (var attr in new[] { "loading", "data-file-width", "data-file-height", "srcset" })
                     n.Attributes.Remove(attr);
 
-                string src = n.Attributes["src"].Value;
+                string src = n.Attributes["src"].Value?.Trim() ?? string.Empty;
+                if (string.IsNullOrEmpty(src) || src.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                    return;
 
-                // 补全 URL
-                if (!src.Contains("https://")) src = _baseUrl + src;
+                // 补全 URL（兼容 //commons.wiki.gg/... 协议相对路径与 /images/... 站内相对路径）
+                if (src.StartsWith("//", StringComparison.Ordinal))
+                    src = "https:" + src;
+                else if (!src.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                         !src.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    src = _baseUrl.TrimEnd('/') + (src.StartsWith('/') ? src : "/" + src);
 
                 // 还原缩略图
                 src = Regex.Replace(src, @"/thumb/(.+)/[^/]+$", "/$1");
                 src = DataService.GetUrlWithoutQuery(src);
 
                 // 灰机 wiki 的缩略图域名与原图域名不同，需要切换
-                if (App.AppStateManager?.ActiveWikiBookId == 2)
+                if (src.Contains("huiji-thumb", StringComparison.OrdinalIgnoreCase))
                     src = src.Replace("huiji-thumb", "huiji-public");
 
                 // 写入文件
@@ -1895,6 +2119,9 @@ namespace Terraria_Wiki.Services
             _baseApiUrl = book.ApiBaseUrl;
             _baseUrl = book.BaseUrl;
             _redirectStartUrl = book.RedirectListUrl;
+            _articlePath = book.ArticlePath ?? string.Empty;
+            _fetchMode = book.EffectiveFetchMode;
+            _isCustomWiki = book.IsCustom;
             _mainNamespace = book.MainNamespace;
             _additionalNamespaces = string.IsNullOrEmpty(book.AdditionalNamespaces)
                 ? []

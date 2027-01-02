@@ -1,0 +1,69 @@
+/* 通用 MediaWiki 深色主题（Apple HIG 4 级 Elevated 表面 + 4 级文本语义色阶） */
+html.dark {
+    /* 4 级表面：systemGray6 → systemGray5 → systemGray4 → systemGray3（与宿主顶栏 #1C1C1E 无缝衔接） */
+    --ws-surface-0: #1c1c1e;
+    --ws-surface-1: #2c2c2e;
+    --ws-surface-2: #3a3a3c;
+    --ws-surface-3: #48484a;
+
+    /* 4 级文本：Apple 阅读柔化白 → secondaryLabel → tertiaryLabel → quaternaryLabel */
+    --ws-text-1: #f5f5f7;
+    --ws-text-2: rgba(235, 235, 245, 0.60);
+    --ws-text-3: rgba(235, 235, 245, 0.38);
+    --ws-text-4: rgba(235, 235, 245, 0.18);
+
+    /* 交互填充与分隔线 */
+    --ws-fill-hover: rgba(120, 120, 128, 0.24);
+    --ws-fill-active: rgba(120, 120, 128, 0.36);
+    --ws-border: rgba(84, 84, 88, 0.65);
+    --ws-border-subtle: rgba(84, 84, 88, 0.36);
+
+    /* 语义别名（保持向后兼容） */
+    --ws-bg: var(--ws-surface-0);
+    --ws-surface: var(--ws-surface-1);
+    --ws-surface-strong: var(--ws-surface-2);
+    --ws-text: var(--ws-text-1);
+    --ws-heading: #ffffff;
+    --ws-muted: var(--ws-text-2);
+    --ws-code-bg: var(--ws-surface-1);
+
+    /* Apple 暗色强调色（#2997FF 为 Apple 官网暗色链接蓝，对比度高且不刺眼） */
+    --ws-link: #2997ff;
+    --ws-link-hover: #64b5ff;
+    --ws-redlink: #ff6961;
+    --ws-accent: #0a84ff;
+
+    /* 标准 MediaWiki / wiki.gg 变量映射 */
+    --theme-background: var(--ws-surface-0);
+    --theme-text-color: var(--ws-text-1);
+    --theme-text-color--rgb: 245, 245, 247;
+    --theme-text-color-note: var(--ws-text-2);
+    --theme-link-color: var(--ws-link);
+    --theme-link-color-hover: var(--ws-link-hover);
+    --theme-link-color-visited: var(--ws-link);
+    --theme-widget-background: var(--ws-surface-1);
+    --theme-dropdown-background: var(--ws-surface-2);
+    --background-color-base: var(--ws-surface-1);
+    --background-color-neutral-subtle: var(--ws-surface-2);
+    --border-color-muted: var(--ws-border);
+    --color-base: var(--ws-text-1);
+    --color-emphasized: var(--ws-heading);
+    --color-subtle: var(--ws-text-2);
+    --color-progressive: var(--ws-link);
+    --color-progressive--hover: var(--ws-link-hover);
+    --color-error: var(--ws-redlink);
+}
+
+html.dark,
+html.dark body {
+    background-color: var(--ws-surface-0);
+    color: var(--ws-text-1);
+}
+
+html.dark pre,
+html.dark code,
+html.dark .mw-highlight,
+html.dark .mw-highlight pre {
+    background-color: var(--ws-code-bg);
+    color: var(--ws-text-1);
+}

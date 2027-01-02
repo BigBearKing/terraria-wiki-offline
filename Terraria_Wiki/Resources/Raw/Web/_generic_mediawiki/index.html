@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" class="client-js">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wiki</title>
+    <script src="/_common/iframe-bridge.js"></script>
+    <script src="/_common/wiki-app-common.js"></script>
+    <script src="/_common/wiki-math.js"></script>
+    <script type="module" src="/_common/handy-scroll.js"></script>
+    <script type="module" src="app.js"></script>
+    <script type="module" src="/_common/viewer/viewer.min.js" defer></script>
+    <link rel="stylesheet" href="/_common/viewer/viewer.min.css" />
+    <link rel="stylesheet" href="generic.css" />
+    <link rel="stylesheet" href="/site-styles.css" />
+    <link rel="stylesheet" href="theme/light.css" />
+    <link rel="stylesheet" href="theme/dark.css" />
+</head>
+
+<body class="content-size-expanded generic-mediawiki">
+    <div class="content-wrapper">
+        <div id="content" class="mw-body" role="main">
+            <div class="content-body">
+                <main id="main-content">
+                    <a id="top"></a>
+                    <h1 id="firstHeading" class="firstHeading mw-first-heading" style="display: none;"></h1>
+                    <div id="bodyContent" class="vector-body">
+                        <div id="contentSub"></div>
+                        <div id="mw-content-text" class="mw-body-content"></div>
+                    </div>
+                </main>
+            </div>
+        </div>
+
+        <footer id="footer" class="mw-footer">
+            <ul id="footer-info">
+                <li id="footer-info-lastmod"></li>
+                <li id="footer-info-copyright"></li>
+            </ul>
+        </footer>
+    </div>
+</body>
+
+</html>

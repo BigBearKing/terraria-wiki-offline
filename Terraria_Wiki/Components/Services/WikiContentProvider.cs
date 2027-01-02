@@ -15,7 +15,11 @@ namespace Terraria_Wiki.Services
     /// </summary>
     public class WikiContentProvider
     {
+        private const string GenericMediaWikiRoot = "Web/_generic_mediawiki";
+        private static readonly byte[] EmptySiteStylesBytes = Encoding.UTF8.GetBytes("/* no cached site styles */\n");
+
         private readonly ContentDbService _dbService;
+        private readonly StoragePathService _storagePath;
 
         // ============================================================
         // 内存缓存
@@ -60,9 +64,10 @@ namespace Terraria_Wiki.Services
             Interlocked.Exchange(ref _cacheBytes, 0);
         }
 
-        public WikiContentProvider(ContentDbService dbService)
+        public WikiContentProvider(ContentDbService dbService, StoragePathService storagePath)
         {
             _dbService = dbService;
+            _storagePath = storagePath;
         }
 
         /// <summary>
@@ -183,6 +188,26 @@ namespace Terraria_Wiki.Services
             }
 
             // ==========================================
+            // 路由策略 1.5: 动态缓存的站点原生样式 (/site-styles.css)
+            // ==========================================
+            if (path.Equals("/site-styles.css", StringComparison.OrdinalIgnoreCase))
+            {
+                var dataFolder = App.AppStateManager?.ActiveWikiBook?.DataFolder;
+                if (!string.IsNullOrWhiteSpace(dataFolder))
+                {
+                    var localCssPath = Path.Combine(_storagePath.RootPath, dataFolder, "site-styles.css");
+                    if (File.Exists(localCssPath))
+                    {
+                        var cssBytes = await File.ReadAllBytesAsync(localCssPath);
+                        return new WikiContentResponse(cssBytes, "text/css; charset=utf-8", ComputeETag(path, cssBytes), "no-cache");
+                    }
+                }
+
+                // 尚未拉取或该站点无需独立样式时返回空 CSS（200），避免浏览器控制台 404 噪音
+                return new WikiContentResponse(EmptySiteStylesBytes, "text/css; charset=utf-8", ComputeETag(path, EmptySiteStylesBytes), "no-cache");
+            }
+
+            // ==========================================
             // 路由策略 2: 本地静态文件 (Resources/Raw/Web/...)
             // ==========================================
             // 如果请求根目录，默认返回 index.html
@@ -190,6 +215,7 @@ namespace Terraria_Wiki.Services
 
             // 共享 bridge 位于 Blazor 宿主的 wwwroot，需要让 iframe 也能访问它。
             string assetPath;
+            bool allowGenericFallback = false;
             if (path.Equals("/_common/iframe-bridge.js", StringComparison.OrdinalIgnoreCase))
             {
                 assetPath = "wwwroot/js/iframe-bridge.js";
@@ -219,16 +245,38 @@ namespace Terraria_Wiki.Services
             }
             else
             {
-                // 拼接 Resources/Raw 下的路径
-                // 假设你的 HTML 文件放在 Resources/Raw/Web 文件夹下
-                assetPath = "Web/" + App.AppStateManager.ActiveWikiBook.DataFolder + path;
+                // 优先读取当前 Wiki 的专属目录；找不到时自动回退到通用 MediaWiki 阅读壳
+                // 临时预览：让泰拉瑞亚中文百科先走最简通用阅读壳，方便直观对比效果（原 Web/Terraria_Wiki_zh 目录保留不动）
+                var dataFolder = App.AppStateManager?.ActiveWikiBook?.DataFolder ?? string.Empty;
+                bool forceGenericShell = string.IsNullOrWhiteSpace(dataFolder)
+                    || string.Equals(dataFolder, "Terraria_Wiki_zh", StringComparison.OrdinalIgnoreCase);
+                assetPath = forceGenericShell
+                    ? GenericMediaWikiRoot + path
+                    : "Web/" + dataFolder + path;
+                allowGenericFallback = !forceGenericShell;
             }
 
             if (!await FileSystem.AppPackageFileExistsAsync(assetPath))
             {
-                // Raw 资源里没找到
-                Debug.WriteLine($"[File 404] {assetPath}");
-                return null;
+                if (allowGenericFallback)
+                {
+                    var fallbackPath = GenericMediaWikiRoot + path;
+                    if (await FileSystem.AppPackageFileExistsAsync(fallbackPath))
+                    {
+                        assetPath = fallbackPath;
+                    }
+                    else
+                    {
+                        Debug.WriteLine($"[File 404] {assetPath} (fallback: {fallbackPath})");
+                        return null;
+                    }
+                }
+                else
+                {
+                    // Raw 资源里没找到
+                    Debug.WriteLine($"[File 404] {assetPath}");
+                    return null;
+                }
             }
 
             using var stream = await FileSystem.OpenAppPackageFileAsync(assetPath);

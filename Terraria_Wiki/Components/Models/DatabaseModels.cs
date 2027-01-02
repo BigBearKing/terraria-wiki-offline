@@ -3,6 +3,12 @@ using System.Text.Json;
 using Terraria_Wiki.Services;
 namespace Terraria_Wiki.Models;
 
+public enum WikiFetchMode
+{
+    Api = 0,
+    Html = 1
+}
+
 public class WikiBook
 {
     [PrimaryKey]
@@ -44,13 +50,31 @@ public class WikiBook
     public string DefaultPageContent { get; set; }
     // 默认页面标题（即 wiki 首页的 Page 主键），例如 "Terraria Wiki"
     public string DefaultPageTitle { get; set; }
-    // 默认每分钟页面抓取上限（0 表示不限速；随 default-wikibooks.json 同步）
+    // 默认每分钟页面抓取上限（0 表示不限速；随 BuiltInWikiBooks 同步）
     public int DefaultMaxPagesPerMinute { get; set; }
     // 用户针对该 Wiki 覆盖的每分钟页面抓取上限（null=跟随默认，0=不限速，>0=自定义上限）
     public int? CustomMaxPagesPerMinute { get; set; }
 
+    // ================= 自定义与通用站点扩展 =================
+    // 是否为用户自定义添加的 Wiki（false = 内置 Wiki，随 BuiltInWikiBooks 同步）
+    public bool IsCustom { get; set; }
+    // 站点画像标识，例如 "wikigg" / "huiji" / "bwiki" / "fandom" / "generic"
+    public string SiteProfile { get; set; } = string.Empty;
+    // MediaWiki 文章路径模板（来自 siteinfo.general.articlepath），例如 "/wiki/$1"、"/zh/wiki/$1"
+    // 为空时按 ApiBaseUrl/BaseUrl 回退既有拼接逻辑
+    public string ArticlePath { get; set; } = string.Empty;
+    // 抓取模式：0 = MediaWiki Action API，1 = HTML 网页回退抓取
+    public int FetchMode { get; set; }
+    // 自定义站点压缩后的本地图标（data:image/...;base64,...），内置 Wiki 留空
+    public string IconDataUrl { get; set; } = string.Empty;
+    // 站点版权声明文本（来自 siteinfo.rightsinfo.text），供通用阅读器页脚展示
+    public string SiteCopyright { get; set; } = string.Empty;
+
     [Ignore]
     public int EffectiveMaxPagesPerMinute => CustomMaxPagesPerMinute ?? DefaultMaxPagesPerMinute;
+
+    [Ignore]
+    public WikiFetchMode EffectiveFetchMode => (WikiFetchMode)FetchMode;
 }
 
 public enum AppTaskStatus

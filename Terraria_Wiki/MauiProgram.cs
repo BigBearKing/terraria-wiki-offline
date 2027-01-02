@@ -40,7 +40,7 @@ namespace Terraria_Wiki
             builder.Services.AddSingleton(contentDbService);
             // 内容提供者与承载方式无关（路由 + 取内容）。
             // 三平台虚拟主机承载共用同一个实例，所以各平台返回的内容必然一致。
-            builder.Services.AddSingleton(sp => new WikiContentProvider(contentDbService));
+            builder.Services.AddSingleton(sp => new WikiContentProvider(contentDbService, storagePathService));
             // 虚拟主机承载（三平台各一种机制，共用同一个 WikiContentProvider）：
             //   Windows = https://wiki.local（WebView2 过滤器 + 事件）
             //   Apple   = terrariawiki://（WKURLSchemeHandler）
@@ -57,6 +57,7 @@ namespace Terraria_Wiki
             builder.Services.AddSingleton<AlertPresenter>();
             builder.Services.AddSingleton<INativeFindInPageService, NativeFindInPageService>();
             builder.Services.AddSingleton<DataService>();
+            builder.Services.AddSingleton<WikiProbeService>();
             builder.Services.AddSingleton<PackageService>();
             builder.Services.AddSingleton<AppService>();
             builder.Services.AddSingleton<LocalizationService>();

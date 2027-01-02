@@ -1,0 +1,586 @@
+/* ============================================================
+ * 通用 MediaWiki 离线阅读壳基础样式
+ * 使用 CSS 变量接入 light.css / dark.css，兼容动态加载的 /site-styles.css
+ * ============================================================ */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--ws-bg);
+    color: var(--ws-text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-text-size-adjust: 100%;
+    overflow-wrap: break-word;
+}
+
+.content-wrapper {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px 28px 40px;
+}
+
+#content.mw-body {
+    background-color: transparent;
+    color: var(--ws-text);
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+/* 标题层级 */
+#firstHeading {
+    margin: 0 0 16px;
+    padding-bottom: 8px;
+    font-size: 1.9em;
+    font-weight: 700;
+    line-height: 1.25;
+    border-bottom: 1px solid var(--ws-border);
+    color: var(--ws-heading);
+}
+
+.mw-body-content h1,
+.mw-body-content h2,
+.mw-body-content h3,
+.mw-body-content h4,
+.mw-body-content h5,
+.mw-body-content h6 {
+    color: var(--ws-heading);
+    font-weight: 600;
+    line-height: 1.35;
+    margin-top: 1.25em;
+    margin-bottom: 0.5em;
+}
+
+.mw-body-content h2,
+.mw-body-content .mw-heading2 {
+    font-size: 1.45em;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--ws-border);
+}
+
+.mw-body-content .mw-heading h2 {
+    border-bottom: none;
+    padding-bottom: 0;
+    margin: 0;
+    font-size: inherit;
+}
+
+.mw-body-content h3 { font-size: 1.2em; }
+.mw-body-content h4 { font-size: 1.08em; }
+
+/* 链接 */
+a,
+[data-wiki] {
+    color: var(--ws-link);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+a:hover,
+[data-wiki]:hover {
+    color: var(--ws-link-hover);
+    text-decoration: underline;
+}
+
+a.new,
+[data-wiki].new {
+    color: var(--ws-redlink);
+}
+
+/* 段落、列表、分隔线 */
+p {
+    margin: 0.55em 0 0.85em;
+}
+
+ul,
+ol {
+    margin: 0.4em 0 0.85em 1.5em;
+    padding: 0;
+}
+
+li {
+    margin: 0.2em 0;
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid var(--ws-border);
+    margin: 1.2em 0;
+}
+
+blockquote {
+    margin: 0.85em 0;
+    padding: 8px 16px;
+    border-left: 3px solid var(--ws-accent);
+    background-color: var(--ws-surface);
+    color: var(--ws-muted);
+    border-radius: 0 6px 6px 0;
+}
+
+/* 图片与媒体 */
+img {
+    max-width: 100%;
+    height: auto;
+    vertical-align: middle;
+}
+
+/* 目录 (TOC) */
+#toc,
+.toc {
+    display: table;
+    margin: 12px 0 16px;
+    padding: 10px 14px;
+    background-color: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 8px;
+    font-size: 0.93em;
+}
+
+#toc .toctitle,
+.toc .toctitle {
+    font-weight: 600;
+    margin-bottom: 6px;
+    text-align: center;
+}
+
+#toc ul,
+.toc ul {
+    list-style: none;
+    margin: 0;
+    padding-left: 1em;
+}
+
+#toc > ul,
+.toc > ul {
+    padding-left: 0;
+}
+
+/* 标准表格 (.wikitable) */
+table.wikitable {
+    border-collapse: collapse;
+    margin: 1em 0;
+    background-color: var(--ws-surface);
+    color: var(--ws-text);
+    border: 1px solid var(--ws-border);
+    font-size: 0.95em;
+}
+
+table.wikitable > tr > th,
+table.wikitable > * > tr > th,
+table.wikitable > tr > td,
+table.wikitable > * > tr > td {
+    border: 1px solid var(--ws-border);
+    padding: 6px 10px;
+}
+
+table.wikitable > tr > th,
+table.wikitable > * > tr > th {
+    background-color: var(--ws-surface-2);
+    color: var(--ws-heading);
+    font-weight: 600;
+    text-align: center;
+}
+
+/* 嵌套在卡片/信息框/导航框内的二级表格自动升阶到 Level 2 → Level 3 */
+.infobox table.wikitable,
+.navbox table.wikitable,
+.tabber table.wikitable {
+    background-color: var(--ws-surface-2);
+}
+
+.infobox table.wikitable > * > tr > th,
+.navbox table.wikitable > * > tr > th,
+.tabber table.wikitable > * > tr > th {
+    background-color: var(--ws-surface-3);
+}
+
+th.ws-sortable-th {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+th.ws-sortable-th:hover {
+    background-color: var(--ws-surface-3);
+}
+
+th.ws-sortable-th::after {
+    content: " ⇅";
+    font-size: 0.78em;
+    opacity: 0.45;
+}
+
+th.ws-sort-asc::after {
+    content: " ▲";
+    opacity: 0.9;
+}
+
+th.ws-sort-desc::after {
+    content: " ▼";
+    opacity: 0.9;
+}
+
+/* 信息框（兼容标准 MediaWiki .infobox 与 Fandom .portable-infobox） */
+.infobox,
+aside.portable-infobox {
+    float: right;
+    clear: right;
+    width: 300px;
+    max-width: 100%;
+    margin: 0 0 16px 20px;
+    padding: 8px;
+    background-color: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 8px;
+    font-size: 0.92em;
+    line-height: 1.5;
+}
+
+table.infobox {
+    border-collapse: collapse;
+}
+
+table.infobox th,
+table.infobox td {
+    padding: 5px 8px;
+    border-top: 1px solid var(--ws-border-subtle);
+    vertical-align: top;
+}
+
+table.infobox th {
+    text-align: left;
+    color: var(--ws-muted);
+    font-weight: 600;
+}
+
+aside.portable-infobox .pi-title {
+    margin: -8px -8px 8px;
+    padding: 8px 12px;
+    background-color: var(--ws-surface-strong);
+    color: var(--ws-heading);
+    font-size: 1.15em;
+    font-weight: 700;
+    text-align: center;
+    border-radius: 7px 7px 0 0;
+}
+
+aside.portable-infobox .pi-image {
+    text-align: center;
+    margin: 8px 0;
+}
+
+aside.portable-infobox .pi-data {
+    display: flex;
+    gap: 8px;
+    padding: 5px 4px;
+    border-top: 1px solid var(--ws-border-subtle);
+}
+
+aside.portable-infobox .pi-data-label {
+    flex: 0 0 40%;
+    margin: 0;
+    font-size: 1em;
+    color: var(--ws-muted);
+    font-weight: 600;
+}
+
+aside.portable-infobox .pi-data-value {
+    flex: 1 1 auto;
+}
+
+/* 缩略图（兼容旧版 .thumb 与 MediaWiki 1.40+ figure） */
+.thumb,
+figure[typeof~="mw:File/Thumb"],
+figure[typeof~="mw:File/Frame"] {
+    margin: 0.5em 0 1em;
+    max-width: 100%;
+}
+
+.tright,
+figure.mw-halign-right {
+    float: right;
+    clear: right;
+    margin-left: 18px;
+}
+
+.tleft,
+figure.mw-halign-left {
+    float: left;
+    clear: left;
+    margin-right: 18px;
+}
+
+.thumbinner,
+figure[typeof~="mw:File/Thumb"],
+figure[typeof~="mw:File/Frame"] {
+    padding: 6px;
+    background-color: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 6px;
+    text-align: center;
+    display: table;
+}
+
+.thumbcaption,
+figcaption {
+    padding-top: 6px;
+    font-size: 0.88em;
+    color: var(--ws-muted);
+    text-align: left;
+}
+
+/* 图库 (.gallery) */
+ul.gallery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    list-style: none;
+    margin: 12px 0;
+    padding: 0;
+}
+
+li.gallerybox {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+    background-color: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 6px;
+    max-width: 220px;
+}
+
+li.gallerybox .gallerytext {
+    margin-top: 6px;
+    font-size: 0.88em;
+    color: var(--ws-muted);
+    text-align: center;
+}
+
+/* 导航框 (.navbox) */
+.navbox {
+    clear: both;
+    width: 100%;
+    margin: 16px 0;
+    padding: 4px;
+    background-color: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-radius: 8px;
+    font-size: 0.9em;
+}
+
+.navbox-title,
+.navbox-abovebelow {
+    background-color: var(--ws-surface-2);
+    color: var(--ws-heading);
+    font-weight: 600;
+    text-align: center;
+    padding: 6px 10px;
+    border-radius: 5px;
+}
+
+.navbox-group {
+    background-color: var(--ws-surface-2);
+    font-weight: 600;
+    padding: 4px 10px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.navbox-subgroup {
+    background-color: var(--ws-surface-2);
+}
+
+.navbox-subgroup .navbox-title,
+.navbox-subgroup .navbox-group {
+    background-color: var(--ws-surface-3);
+}
+
+.navbox-list {
+    padding: 4px 10px;
+}
+
+/* 提示框 (.mbox / .ambox / .message-box) */
+.mbox,
+.ambox,
+.ombox,
+.imbox,
+.cmbox,
+.message-box {
+    margin: 10px 0;
+    padding: 10px 14px;
+    background-color: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+    border-left: 4px solid var(--ws-accent);
+    border-radius: 6px;
+}
+
+/* TabberNeue 标签页 */
+.tabber {
+    margin: 12px 0;
+}
+
+.tabber__header {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--ws-border);
+    margin-bottom: 10px;
+    overflow-x: auto;
+}
+
+.tabber__tabs {
+    display: flex;
+    gap: 4px;
+}
+
+.tabber__tab {
+    appearance: none;
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom: 2px solid transparent;
+    color: var(--ws-muted);
+    padding: 6px 14px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    border-radius: 6px 6px 0 0;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.tabber__tab:hover {
+    color: var(--ws-heading);
+    background-color: var(--ws-fill-hover);
+}
+
+.tabber__tab[aria-selected="true"],
+.tabber__tab--active {
+    color: var(--ws-link);
+    border-bottom-color: var(--ws-accent);
+    background-color: var(--ws-surface-1);
+}
+
+.tabber--live .tabber__panel {
+    display: none;
+}
+
+.tabber--live .tabber__panel[aria-hidden="false"],
+.tabber--live .tabber__panel--active {
+    display: block;
+}
+
+/* 代码块 */
+code,
+tt,
+kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 0.9em;
+    padding: 1px 5px;
+    background-color: var(--ws-code-bg);
+    border: 1px solid var(--ws-border-subtle);
+    border-radius: 4px;
+}
+
+pre,
+.mw-highlight pre {
+    margin: 0.8em 0;
+    padding: 12px 14px;
+    background-color: var(--ws-code-bg);
+    border: 1px solid var(--ws-border);
+    border-radius: 8px;
+    overflow-x: auto;
+    line-height: 1.5;
+}
+
+pre code {
+    padding: 0;
+    border: none;
+    background: transparent;
+}
+
+/* 脚注与引用 */
+.references {
+    font-size: 0.9em;
+    color: var(--ws-muted);
+}
+
+/* 音频播放按钮 */
+.sound {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background-color: var(--ws-surface);
+    border: 1px solid var(--ws-border);
+}
+
+/* 卡片内嵌套的代码块自动升阶到 Level 2，避免和 Level 1 卡片底色融在一起 */
+.infobox code,
+.navbox code,
+.mbox code,
+.message-box code,
+blockquote code,
+table.wikitable code {
+    background-color: var(--ws-surface-2);
+}
+
+.sound:hover {
+    background-color: var(--ws-fill-hover);
+}
+
+.sound.sound-playing {
+    background-color: var(--ws-surface-2);
+    border-color: var(--ws-accent);
+}
+
+/* 页脚 */
+#footer.mw-footer {
+    clear: both;
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid var(--ws-border);
+    color: var(--ws-muted);
+    font-size: 0.86em;
+}
+
+#footer-info {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#footer-info li {
+    margin: 4px 0;
+}
+
+/* 移动端响应式 */
+@media (max-width: 720px) {
+    .content-wrapper {
+        padding: 12px 14px 32px;
+    }
+
+    #firstHeading {
+        font-size: 1.55em;
+    }
+
+    .infobox,
+    aside.portable-infobox,
+    .tright,
+    .tleft,
+    figure.mw-halign-right,
+    figure.mw-halign-left {
+        float: none !important;
+        width: 100% !important;
+        margin: 12px auto !important;
+    }
+}

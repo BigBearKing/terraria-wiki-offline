@@ -67,6 +67,17 @@ public class TitleWithAnchor
     public string Title { get; set; }
     public string Anchor { get; set; }
 }
+public sealed class ActiveWikiConfig
+{
+    public string Title { get; set; } = string.Empty;
+    public string HomePage { get; set; } = string.Empty;
+    public string BaseUrl { get; set; } = string.Empty;
+    public string ApiBaseUrl { get; set; } = string.Empty;
+    public string ArticlePath { get; set; } = string.Empty;
+    public string Language { get; set; } = string.Empty;
+    public string Copyright { get; set; } = string.Empty;
+    public string SiteProfile { get; set; } = string.Empty;
+}
 public class JsMsg { public string Type { get; set; } public string Id { get; set; } public string Method { get; set; } public string Data { get; set; } }
 
 public class GitHubReleaseInfo

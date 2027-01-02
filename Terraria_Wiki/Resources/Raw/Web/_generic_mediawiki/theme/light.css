@@ -1,0 +1,62 @@
+/* 通用 MediaWiki 浅色主题（Apple HIG 4 级表面 + 4 级文本语义色阶） */
+:root,
+html.light {
+    /* 4 级表面：systemBackground → systemGray6 → systemGray5 → systemGray4 */
+    --ws-surface-0: #ffffff;
+    --ws-surface-1: #f2f2f7;
+    --ws-surface-2: #e5e5ea;
+    --ws-surface-3: #d1d1d6;
+
+    /* 4 级文本：label → secondaryLabel → tertiaryLabel → quaternaryLabel */
+    --ws-text-1: #1d1d1f;
+    --ws-text-2: rgba(60, 60, 67, 0.60);
+    --ws-text-3: rgba(60, 60, 67, 0.38);
+    --ws-text-4: rgba(60, 60, 67, 0.18);
+
+    /* 交互填充与分隔线 */
+    --ws-fill-hover: rgba(120, 120, 128, 0.12);
+    --ws-fill-active: rgba(120, 120, 128, 0.20);
+    --ws-border: rgba(60, 60, 67, 0.22);
+    --ws-border-subtle: rgba(60, 60, 67, 0.12);
+
+    /* 语义别名（保持向后兼容） */
+    --ws-bg: var(--ws-surface-0);
+    --ws-surface: var(--ws-surface-1);
+    --ws-surface-strong: var(--ws-surface-2);
+    --ws-text: var(--ws-text-1);
+    --ws-heading: #000000;
+    --ws-muted: var(--ws-text-2);
+    --ws-code-bg: var(--ws-surface-1);
+
+    /* Apple 强调色（正文链接采用 Apple 官网阅读蓝，保证高对比度） */
+    --ws-link: #0066cc;
+    --ws-link-hover: #004999;
+    --ws-redlink: #d70015;
+    --ws-accent: #007aff;
+
+    /* 标准 MediaWiki / wiki.gg 变量映射 */
+    --theme-background: var(--ws-surface-0);
+    --theme-text-color: var(--ws-text-1);
+    --theme-text-color--rgb: 29, 29, 31;
+    --theme-text-color-note: var(--ws-text-2);
+    --theme-link-color: var(--ws-link);
+    --theme-link-color-hover: var(--ws-link-hover);
+    --theme-link-color-visited: var(--ws-link);
+    --theme-widget-background: var(--ws-surface-1);
+    --theme-dropdown-background: var(--ws-surface-0);
+    --background-color-base: var(--ws-surface-0);
+    --background-color-neutral-subtle: var(--ws-surface-1);
+    --border-color-muted: var(--ws-border);
+    --color-base: var(--ws-text-1);
+    --color-emphasized: var(--ws-heading);
+    --color-subtle: var(--ws-text-2);
+    --color-progressive: var(--ws-link);
+    --color-progressive--hover: var(--ws-link-hover);
+    --color-error: var(--ws-redlink);
+}
+
+html.light,
+html.light body {
+    background-color: var(--ws-surface-0);
+    color: var(--ws-text-1);
+}
