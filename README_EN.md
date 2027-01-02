@@ -30,7 +30,7 @@ The app stores the full contents of four wikis — vanilla Terraria, Calamity, F
 - **Theme and appearance**: Interface language supports Chinese and English. Interface theme follows system, or forces light / dark. Content theme follows the interface or uses the wiki's original colors.
 - **Reading zoom**: The function bar provides zoom from 50% to 200% (10% steps, with one-tap reset to 100%).
 - **Desktop extras**: Always-on-top window, Windows floating window (floating bubble or pinned mini window, with a tray icon for exit), and mouse side-button back navigation.
-- **Mobile support**: On Android there are three permission toggles (network, notifications, background execution) and downloads keep running in the background. On iOS the screen dims automatically during long downloads while idle, to prevent burn-in.
+- **Mobile support**: On Android, a floating overlay window (floating bubble and overlay reader) is supported along with four permission toggles (network, notifications, background execution, floating window), and downloads keep running in the background. On iOS, the screen dims automatically during long downloads while idle, to prevent burn-in.
 
 ## Interface Guide
 
@@ -176,8 +176,6 @@ dotnet build Terraria_Wiki/Terraria_Wiki.csproj -f net11.0-windows10.0.19041.0 -
 
 The other target frameworks are `net11.0-android`, `net11.0-ios` and `net11.0-maccatalyst`.
 
-> **Note**: .NET 11 has not reached GA yet. This project uses RC.3 (`SDK 11.0.100-rc.3` / MAUI `11.0.0-rc.2.26505.5`). MAUI has no rc.3 packages yet, so the workload is still the rc.2 one. Once the stable release is out, change the dependency versions to the non-`rc` releases.
-
 ## Data Sources and Copyright
 
 - The game *Terraria* and its related art assets are copyrighted by **Re-Logic**.
@@ -193,8 +191,8 @@ The other target frameworks are `net11.0-android`, `net11.0-ios` and `net11.0-ma
   - [Calamity Chinese Wiki](https://calamity.huijiwiki.com) (Chinese)
   - [Fargo's Mods Wiki](https://fargosmods.wiki.gg) (Chinese / English)
   - [Thorium Mod Wiki](https://thoriummod.wiki.gg) (Chinese / English)
-- [.NET MAUI](https://github.com/dotnet/maui) and [Blazor](https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor) (11.0.0-rc.2): cross-platform UI and frontend component frameworks.
-- [Microsoft.Web.WebView2](https://learn.microsoft.com/microsoft-edge/webview2/) (1.0.4191.47): WebView engine on Windows.
+- [.NET MAUI](https://github.com/dotnet/maui) and [Blazor](https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor) (11.0.0): cross-platform UI and frontend component frameworks.
+- [Microsoft.Web.WebView2](https://learn.microsoft.com/microsoft-edge/webview2/) (1.0.4258.31): WebView engine on Windows.
 - [HtmlAgilityPack](https://github.com/zzzprojects/html-agility-pack) (1.12.4): page data cleaning and parsing.
 - [sqlite-net-pcl](https://github.com/praeclarum/sqlite-net) (1.11.285): local database and persistence.
 - [LuYao.TlsClient](https://github.com/coderbusy/luyao-tls-client) (1.2.0): TLS fingerprint handling for some sites.

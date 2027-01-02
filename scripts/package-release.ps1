@@ -112,18 +112,29 @@ if (-not $SkipWindows) {
         throw "未找到发布产物: $exePath"
     }
 
-    $zipDest = Join-Path $releaseDir "Terraria_Wiki_v${Version}_Windows_x64.zip"
+    $zipRootName = "Terraria_Wiki_v${Version}_Windows_x64"
+    $zipDest = Join-Path $releaseDir "${zipRootName}.zip"
     if (Test-Path $zipDest) {
         Remove-Item -Path $zipDest -Force
     }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::CreateFromDirectory(
-        (Resolve-Path $winPubDir).Path,
-        $zipDest,
-        [System.IO.Compression.CompressionLevel]::Optimal,
-        $false
-    )
+    $resolvedPubDir = (Resolve-Path $winPubDir).Path.TrimEnd('\', '/')
+    $zipArchive = [System.IO.Compression.ZipFile]::Open($zipDest, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem -Path $resolvedPubDir -File -Recurse) {
+            $relativePath = $file.FullName.Substring($resolvedPubDir.Length + 1).Replace('\', '/')
+            $entryName = "$zipRootName/$relativePath"
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zipArchive,
+                $file.FullName,
+                $entryName,
+                [System.IO.Compression.CompressionLevel]::Optimal
+            ) | Out-Null
+        }
+    } finally {
+        $zipArchive.Dispose()
+    }
     Write-Host "Windows 产物已生成: $zipDest" -ForegroundColor Green
 } else {
     Write-Host "`n[2/2] 已跳过 Windows 发布 (-SkipWindows)。" -ForegroundColor DarkGray

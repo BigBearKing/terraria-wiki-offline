@@ -30,7 +30,7 @@
 - **主题与外观**：界面语言支持中文与 English；界面主题可选跟随系统、浅色、深色；内容主题可选跟随界面或 Wiki 原版配色。
 - **阅读缩放**：功能栏提供 50% 至 200% 的缩放调节（步进 10%，可一键恢复 100%）。
 - **桌面端增强**：窗口置顶、Windows 悬浮窗（悬浮球与置顶小窗两种形态，托盘图标可退出）、鼠标侧键返回上一页。
-- **移动端适配**：Android 提供网络、通知、后台运行三项权限管理，下载任务可在后台持续运行；iOS 在长时间下载且屏幕闲置时自动调暗屏幕以防止烧屏。
+- **移动端适配**：Android 支持悬浮窗（悬浮球与悬浮阅读窗）以及网络、通知、后台运行、悬浮窗四项权限管理，下载任务可在后台持续运行；iOS 在长时间下载且屏幕闲置时自动调暗屏幕以防止烧屏。
 
 ## 界面导览
 
@@ -192,8 +192,8 @@ dotnet build Terraria_Wiki/Terraria_Wiki.csproj -f net11.0-windows10.0.19041.0 -
   - [灾厄中文 Wiki](https://calamity.huijiwiki.com)（中文）
   - [Fargo's Mods Wiki](https://fargosmods.wiki.gg)（中文 / English）
   - [瑟银模组 Wiki](https://thoriummod.wiki.gg)（中文 / English）
-- [.NET MAUI](https://github.com/dotnet/maui) 与 [Blazor](https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor)（11.0.0-rc.2）：跨平台 UI 与前端组件框架。
-- [Microsoft.Web.WebView2](https://learn.microsoft.com/microsoft-edge/webview2/)（1.0.4191.47）：Windows 端 WebView 内核。
+- [.NET MAUI](https://github.com/dotnet/maui) 与 [Blazor](https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor)（11.0.0）：跨平台 UI 与前端组件框架。
+- [Microsoft.Web.WebView2](https://learn.microsoft.com/microsoft-edge/webview2/)（1.0.4258.31）：Windows 端 WebView 内核。
 - [HtmlAgilityPack](https://github.com/zzzprojects/html-agility-pack)（1.12.4）：页面数据清洗与解析。
 - [sqlite-net-pcl](https://github.com/praeclarum/sqlite-net)（1.11.285）：本地数据库与数据持久化。
 - [LuYao.TlsClient](https://github.com/coderbusy/luyao-tls-client)（1.2.0）：部分站点的 TLS 指纹处理。
