@@ -188,15 +188,17 @@
 		<MauiAsset Include="..\NOTICE" LogicalName="licenses\NOTICE" Condition="!$(TargetFramework.Contains('-windows'))" />
 		<MauiAsset Include="..\THIRD_PARTY_NOTICES.md" LogicalName="licenses\THIRD_PARTY_NOTICES.md" Condition="!$(TargetFramework.Contains('-windows'))" />
 		<MauiAsset Include="..\CONTENT_ATTRIBUTION.md" LogicalName="licenses\CONTENT_ATTRIBUTION.md" Condition="!$(TargetFramework.Contains('-windows'))" />
+		<MauiAsset Include="..\licenses\Apache-2.0.txt" LogicalName="licenses\Apache-2.0.txt" Condition="!$(TargetFramework.Contains('-windows'))" />
 		<MauiAsset Include="..\licenses\OFL-1.1.txt" LogicalName="licenses\OFL-1.1.txt" Condition="!$(TargetFramework.Contains('-windows'))" />
 		<MauiAsset Include="..\licenses\WebView2-LICENSE.txt" LogicalName="licenses\WebView2-LICENSE.txt" Condition="!$(TargetFramework.Contains('-windows'))" />
 		<MauiAsset Include="..\licenses\WebView2-NOTICE.txt" LogicalName="licenses\WebView2-NOTICE.txt" Condition="!$(TargetFramework.Contains('-windows'))" />
 
-		<!-- Windows：exe 旁边放 4 份主声明，licenses\ 放 3 份第三方文本（与仓库结构一致，和上面的 MauiAsset 互补，不重复） -->
+		<!-- Windows：exe 旁边放 4 份主声明，licenses\ 放 4 份第三方文本（与仓库结构一致，和上面的 MauiAsset 互补，不重复） -->
 		<Content Include="..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />
 		<Content Include="..\NOTICE" Link="NOTICE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />
 		<Content Include="..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />
 		<Content Include="..\CONTENT_ATTRIBUTION.md" Link="CONTENT_ATTRIBUTION.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />
+		<Content Include="..\licenses\Apache-2.0.txt" Link="licenses\Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />
 		<Content Include="..\licenses\OFL-1.1.txt" Link="licenses\OFL-1.1.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />
 		<Content Include="..\licenses\WebView2-LICENSE.txt" Link="licenses\WebView2-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />
 		<Content Include="..\licenses\WebView2-NOTICE.txt" Link="licenses\WebView2-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="$(TargetFramework.Contains('-windows'))" />

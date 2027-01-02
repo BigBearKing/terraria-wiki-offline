@@ -30,7 +30,7 @@ or the respective mod teams.
 When distributing data or files copied from a Wiki, retain the source URL,
 copyright notice, required attribution, original license version, and a notice
 of modifications. Do not replace a source license with this repository's
-Apache-2.0 license.
+GPL-3.0 license.
 
 Do not assume a site-wide CC license covers every asset. The Terraria Wiki
 expressly directs users to each file page for graphical and audio licensing.

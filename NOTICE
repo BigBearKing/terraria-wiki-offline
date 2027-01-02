@@ -1,10 +1,18 @@
 Terraria Wiki Offline
-Copyright 2026 BigBearKing
+Copyright 2026-2027 BigBearKing
 
-The Apache-2.0 license applies only to the original application source code
-in this repository, except where a file or the notices below state otherwise.
-It does not grant rights to third-party software, Wiki content, game assets,
-trademarks, logos, or data downloaded by the application.
+The GNU General Public License v3.0 (GPL-3.0) applies only to the original
+application source code in this repository, except where a file or the notices
+below state otherwise. Earlier releases up to v0.4.3 remain available under
+their original Apache-2.0 license.
+
+This license does not grant rights to third-party software, Wiki content,
+game assets, trademarks, logos, or data downloaded by the application.
+Project names, trademarks, and icons/logos are reserved by the copyright
+holder; third-party redistributions must use distinct branding.
+
+Official store builds distributed by the copyright holder may be licensed
+separately under commercial/proprietary terms (dual-licensing).
 
 See THIRD_PARTY_NOTICES.md and CONTENT_ATTRIBUTION.md for the applicable
 third-party and content notices.

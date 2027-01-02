@@ -2,7 +2,7 @@
 
 This file identifies software and fonts that are committed to this repository
 or distributed in the application. Their terms apply to those components; the
-root Apache-2.0 license does not replace them.
+root GPL-3.0 license does not replace them.
 
 | Component | Bundled path | License | Source |
 | --- | --- | --- | --- |
@@ -23,9 +23,9 @@ metadata (name ID 13 and 14 of the `name` table) reads
 
 Open Sans 1.x was released under Apache-2.0; only the 2020 and later
 releases moved to the SIL Open Font License. This file is an Apache-2.0
-font. The repository root contains the same Apache-2.0 legal text for
-convenience, but this font remains separately copyrighted by Google and is
-licensed under its own Apache-2.0 grant. No OFL notice applies to this file.
+font. The complete Apache-2.0 legal text is included in `licenses/Apache-2.0.txt`,
+and this font remains separately copyrighted by Google and is licensed under its
+own Apache-2.0 grant. No OFL notice applies to this file.
 
 ## Nunito is OFL 1.1 and must keep that license
 
@@ -38,7 +38,7 @@ https://openfontlicense.org/
 The OFL requires that every distributed copy carry the copyright notice and
 the license text, and requires that the font "must be distributed entirely
 under this license, and must not be distributed under any other license."
-The root Apache-2.0 license therefore does not apply to `nunito.ttf`. Ship
+The root GPL-3.0 license therefore does not apply to `nunito.ttf`. Ship
 `licenses/OFL-1.1.txt` with any build that contains the font.
 
 ## Viewer.js MIT license
@@ -65,9 +65,9 @@ SOFTWARE.
 
 ## Apache-2.0 components
 
-The complete Apache-2.0 text is in the repository root `LICENSE` file. It
-also applies to MathJax as specified by its upstream project. Preserve any
-copyright and NOTICE information present in upstream MathJax distributions.
+The complete Apache-2.0 text is in `licenses/Apache-2.0.txt`. It
+also applies to MathJax and SQLitePCLRaw as specified by their upstream projects.
+Preserve any copyright and NOTICE information present in upstream distributions.
 
 ## handy-scroll MIT license
 
@@ -121,10 +121,10 @@ distributed binary. Ship this list with any build.
 | HtmlAgilityPack | 1.12.4 | MIT | Copyright (c) ZZZ Projects Inc. |
 | LuYao.TlsClient | 1.2.0 | MIT | The upstream nuspec declares MIT and states no copyright holder. |
 | sqlite-net-pcl | 1.11.285 | MIT | Copyright (c) Krueger Systems, Inc. |
-| Microsoft.Maui.Controls | 11.0.0-rc.2.26505.5 | MIT | (c) Microsoft Corporation. All rights reserved. |
-| Microsoft.AspNetCore.Components.WebView.Maui | 11.0.0-rc.2.26505.5 | MIT | (c) Microsoft Corporation. All rights reserved. |
-| Microsoft.Extensions.Logging.Debug | 11.0.0-rc.3.26522.148 | MIT | (c) Microsoft Corporation. All rights reserved. |
-| Microsoft.Web.WebView2 | 1.0.4191.47 | BSD-3-Clause | (C) Microsoft Corporation. All rights reserved. See `licenses/WebView2-LICENSE.txt` and `licenses/WebView2-NOTICE.txt`. |
+| Microsoft.Maui.Controls | 11.0.0 | MIT | (c) Microsoft Corporation. All rights reserved. |
+| Microsoft.AspNetCore.Components.WebView.Maui | 11.0.0 | MIT | (c) Microsoft Corporation. All rights reserved. |
+| Microsoft.Extensions.Logging.Debug | 11.0.0 | MIT | (c) Microsoft Corporation. All rights reserved. |
+| Microsoft.Web.WebView2 | 1.0.4258.31 | BSD-3-Clause | (C) Microsoft Corporation. All rights reserved. See `licenses/WebView2-LICENSE.txt` and `licenses/WebView2-NOTICE.txt`. |
 
 Transitive packages pulled in by `sqlite-net-pcl`:
 
@@ -145,7 +145,7 @@ covering the runtime.
 ## Distribution of notices
 
 The project file packages `LICENSE`, `NOTICE`, this notice, the content
-attribution, the OFL text, and the WebView2 license/notice as application
-assets. Windows builds also copy them next to the executable. Keep these files
-with every release archive and make them available from the application's
-About page where the platform permits.
+attribution, the Apache-2.0 text, the OFL text, and the WebView2 license/notice
+as application assets. Windows builds also copy them next to the executable.
+Keep these files with every release archive and make them available from the
+application's About page where the platform permits.

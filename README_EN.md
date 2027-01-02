@@ -3,7 +3,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20iOS%20%7C%20macOS-informational)
 ![.NET](https://img.shields.io/badge/.NET-11.0-512BD4)
 ![Version](https://img.shields.io/badge/version-0.4.3-success)
-![License](https://img.shields.io/badge/license-Apache--2.0-blue)
+![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
 [简体中文](README.md) | English
 
@@ -179,8 +179,8 @@ The other target frameworks are `net11.0-android`, `net11.0-ios` and `net11.0-ma
 ## Data Sources and Copyright
 
 - The game *Terraria* and its related art assets are copyrighted by **Re-Logic**.
-- The app processes content from various wikis; their original licenses, attribution and redistribution terms are documented in [CONTENT_ATTRIBUTION.md](CONTENT_ATTRIBUTION.md). Wiki pages, images, audio, video and game assets are **not** covered by this repository's Apache-2.0 license.
-- The original client code of the app is licensed under Apache-2.0. Third-party components are provided under their own licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- The app processes content from various wikis; their original licenses, attribution and redistribution terms are documented in [CONTENT_ATTRIBUTION.md](CONTENT_ATTRIBUTION.md). Wiki pages, images, audio, video and game assets are **not** covered by this repository's GPL-3.0 license.
+- The original client code of the app is licensed under GPL-3.0. Third-party components are provided under their own licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - This software is not affiliated with **wiki.gg** or **Re-Logic** in any way; it is a hobby project developed by an individual.
 
 ## Credits
@@ -221,4 +221,4 @@ If this project helps you, feel free to star it on GitHub.
 
 ## License
 
-The original client code of this project is licensed under [Apache-2.0](LICENSE). Wiki content, game assets and third-party components are not covered by that license; please also read [CONTENT_ATTRIBUTION.md](CONTENT_ATTRIBUTION.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The original client code of this project is licensed under [GPL-3.0](LICENSE) (earlier releases up to v0.4.3 remain under Apache-2.0). Wiki content, game assets, project trademarks/logos, and third-party components are not covered by that license; please also read [NOTICE](NOTICE), [CONTENT_ATTRIBUTION.md](CONTENT_ATTRIBUTION.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

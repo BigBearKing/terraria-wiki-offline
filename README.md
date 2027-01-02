@@ -3,7 +3,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20iOS%20%7C%20macOS-informational)
 ![.NET](https://img.shields.io/badge/.NET-11.0-512BD4)
 ![Version](https://img.shields.io/badge/version-0.4.3-success)
-![License](https://img.shields.io/badge/license-Apache--2.0-blue)
+![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
 简体中文 | [English](README_EN.md)
 
@@ -180,8 +180,8 @@ dotnet build Terraria_Wiki/Terraria_Wiki.csproj -f net11.0-windows10.0.19041.0 -
 ## 数据来源与版权
 
 - 《泰拉瑞亚》(Terraria) 游戏及相关美术资源版权归 **Re-Logic** 所有。
-- 应用会处理来自各 Wiki 的内容；其原始许可、署名和再分发条件见 [CONTENT_ATTRIBUTION.md](CONTENT_ATTRIBUTION.md)。Wiki 页面、图片、音视频和游戏资产不受本仓库 Apache-2.0 许可证授权。
-- 应用客户端的原创代码采用 Apache-2.0 许可证；第三方组件按各自许可证提供，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 应用会处理来自各 Wiki 的内容；其原始许可、署名和再分发条件见 [CONTENT_ATTRIBUTION.md](CONTENT_ATTRIBUTION.md)。Wiki 页面、图片、音视频和游戏资产不受本仓库 GPL-3.0 许可证授权。
+- 应用客户端的原创代码采用 GPL-3.0 许可证；第三方组件按各自许可证提供，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 本软件与 **wiki.gg**、**Re-Logic** 均无任何关联，为个人爱好者开发。
 
 ## 开源致谢
@@ -222,4 +222,4 @@ dotnet build Terraria_Wiki/Terraria_Wiki.csproj -f net11.0-windows10.0.19041.0 -
 
 ## 许可证
 
-本项目的原创客户端代码采用 [Apache-2.0](LICENSE) 许可证。Wiki 内容、游戏资产和第三方组件不由该许可证授权；请同时阅读 [CONTENT_ATTRIBUTION.md](CONTENT_ATTRIBUTION.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目的原创客户端代码采用 [GPL-3.0](LICENSE) 许可证（v0.4.3 及更早版本仍保留原 Apache-2.0 许可）。Wiki 内容、游戏资产、项目商标与图标以及第三方组件不由该许可证授权；请同时阅读 [NOTICE](NOTICE)、[CONTENT_ATTRIBUTION.md](CONTENT_ATTRIBUTION.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
