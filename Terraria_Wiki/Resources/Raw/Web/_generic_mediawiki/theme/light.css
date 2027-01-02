@@ -28,11 +28,15 @@ html.light {
     --ws-muted: var(--ws-text-2);
     --ws-code-bg: var(--ws-surface-1);
 
-    /* Apple 强调色（正文链接采用 Apple 官网阅读蓝，保证高对比度） */
+    /* Apple 强调色与语义状态色（正文链接采用 Apple 官网阅读蓝，保证高对比度） */
     --ws-link: #0066cc;
     --ws-link-hover: #004999;
     --ws-redlink: #d70015;
     --ws-accent: #007aff;
+    --ws-red: #ff3b30;
+    --ws-orange: #ff9500;
+    --ws-yellow: #ffcc00;
+    --ws-green: #34c759;
 
     /* 标准 MediaWiki / wiki.gg 变量映射 */
     --theme-background: var(--ws-surface-0);

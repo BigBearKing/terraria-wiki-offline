@@ -27,11 +27,15 @@ html.dark {
     --ws-muted: var(--ws-text-2);
     --ws-code-bg: var(--ws-surface-1);
 
-    /* Apple 暗色强调色（#2997FF 为 Apple 官网暗色链接蓝，对比度高且不刺眼） */
+    /* Apple 暗色强调色与语义状态色（#2997FF 为 Apple 官网暗色链接蓝，对比度高且不刺眼） */
     --ws-link: #2997ff;
     --ws-link-hover: #64b5ff;
     --ws-redlink: #ff6961;
     --ws-accent: #0a84ff;
+    --ws-red: #ff453a;
+    --ws-orange: #ff9f0a;
+    --ws-yellow: #ffd60a;
+    --ws-green: #30d158;
 
     /* 标准 MediaWiki / wiki.gg 变量映射 */
     --theme-background: var(--ws-surface-0);

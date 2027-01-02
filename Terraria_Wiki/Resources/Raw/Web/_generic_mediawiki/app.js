@@ -260,9 +260,77 @@ function initSortableTables() {
     });
 }
 
+function initInfoboxInteractions() {
+    // 1. PortableInfobox 可折叠分组（.pi-collapse > .pi-header）
+    document.querySelectorAll('aside.portable-infobox .pi-collapse > .pi-header').forEach(header => {
+        if (header.dataset.piCollapseBound === 'true') return;
+        header.dataset.piCollapseBound = 'true';
+        header.addEventListener('click', () => {
+            const group = header.parentElement;
+            if (!group) return;
+            group.classList.toggle('pi-collapse-closed');
+            group.classList.toggle('pi-collapse-open', !group.classList.contains('pi-collapse-closed'));
+        });
+    });
+
+    // 2. PortableInfobox 多图切换标签（.pi-image-collection）
+    document.querySelectorAll('aside.portable-infobox .pi-image-collection').forEach(collection => {
+        if (collection.dataset.piGalleryBound === 'true') return;
+        const tabs = Array.from(collection.querySelectorAll(':scope > .pi-image-collection-tabs > li'));
+        const contents = Array.from(collection.querySelectorAll(':scope > .pi-image-collection-tab-content'));
+        if (tabs.length === 0 || contents.length === 0) return;
+
+        collection.dataset.piGalleryBound = 'true';
+        const activate = (index) => {
+            tabs.forEach((tab, i) => tab.classList.toggle('current', i === index));
+            contents.forEach((panel, i) => panel.classList.toggle('current', i === index));
+        };
+
+        tabs.forEach((tab, index) => {
+            tab.addEventListener('click', (e) => {
+                e.preventDefault();
+                activate(index);
+            });
+        });
+
+        const initialIdx = tabs.findIndex(t => t.classList.contains('current'));
+        activate(initialIdx >= 0 ? initialIdx : 0);
+    });
+
+    // 3. wiki.gg DRUID Infobox 标签切换（.druid-tabs）
+    document.querySelectorAll('.druid-infobox').forEach(box => {
+        if (box.dataset.druidBound === 'true') return;
+        const tabGroups = box.querySelectorAll('.druid-tabs');
+        if (tabGroups.length === 0) return;
+        box.dataset.druidBound = 'true';
+
+        tabGroups.forEach(group => {
+            const tabs = Array.from(group.querySelectorAll('.druid-tab'));
+            if (tabs.length === 0) return;
+
+            tabs.forEach((tab, index) => {
+                tab.addEventListener('click', () => {
+                    const key = tab.getAttribute('data-druid-tab') || tab.textContent?.trim();
+                    tabs.forEach((t, i) => {
+                        const active = i === index;
+                        t.classList.toggle('druid-tab-active', active);
+                        t.setAttribute('aria-selected', active ? 'true' : 'false');
+                    });
+                    if (!key) return;
+                    box.querySelectorAll('[data-druid-tab-content]').forEach(el => {
+                        const match = el.getAttribute('data-druid-tab-content') === key;
+                        el.style.display = match ? '' : 'none';
+                    });
+                });
+            });
+        });
+    });
+}
+
 function refresh() {
     initAudioPlayers();
     initTabbers();
+    initInfoboxInteractions();
     initTerrariaCompatWidgets();
 
     document.querySelectorAll('table.wikitable, table.sortable').forEach(emulateTHeadAndFoot);

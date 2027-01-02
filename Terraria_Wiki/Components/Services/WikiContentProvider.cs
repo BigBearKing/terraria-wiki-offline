@@ -246,14 +246,11 @@ namespace Terraria_Wiki.Services
             else
             {
                 // 优先读取当前 Wiki 的专属目录；找不到时自动回退到通用 MediaWiki 阅读壳
-                // 临时预览：让泰拉瑞亚中文百科先走最简通用阅读壳，方便直观对比效果（原 Web/Terraria_Wiki_zh 目录保留不动）
                 var dataFolder = App.AppStateManager?.ActiveWikiBook?.DataFolder ?? string.Empty;
-                bool forceGenericShell = string.IsNullOrWhiteSpace(dataFolder)
-                    || string.Equals(dataFolder, "Terraria_Wiki_zh", StringComparison.OrdinalIgnoreCase);
-                assetPath = forceGenericShell
+                assetPath = string.IsNullOrWhiteSpace(dataFolder)
                     ? GenericMediaWikiRoot + path
                     : "Web/" + dataFolder + path;
-                allowGenericFallback = !forceGenericShell;
+                allowGenericFallback = !string.IsNullOrWhiteSpace(dataFolder);
             }
 
             if (!await FileSystem.AppPackageFileExistsAsync(assetPath))

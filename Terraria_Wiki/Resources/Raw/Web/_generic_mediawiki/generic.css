@@ -96,7 +96,31 @@ a.new,
     color: var(--ws-redlink);
 }
 
-/* 段落、列表、分隔线 */
+.mw-selflink {
+    font-weight: 600;
+    color: var(--ws-heading);
+    cursor: default;
+    text-decoration: none;
+}
+
+.mw-selflink:hover {
+    text-decoration: none;
+}
+
+/* 顶部消歧义与主条目提示 (.hatnote / .dablink) */
+.hatnote,
+.dablink,
+.relarticle,
+.mainarticle {
+    margin: 0 0 12px;
+    padding: 4px 12px;
+    border-left: 2px solid var(--ws-border);
+    color: var(--ws-text-2);
+    font-size: 0.92em;
+    font-style: italic;
+}
+
+/* 段落、列表、定义列表、分隔线 */
 p {
     margin: 0.55em 0 0.85em;
 }
@@ -109,6 +133,95 @@ ol {
 
 li {
     margin: 0.2em 0;
+}
+
+dl {
+    margin: 0.5em 0 0.9em;
+}
+
+dt {
+    font-weight: 600;
+    color: var(--ws-heading);
+    margin-top: 0.5em;
+}
+
+dd {
+    margin: 0.2em 0 0.4em 1.5em;
+}
+
+/* 水平圆点分隔列表 (.hlist) 与无点列表 (.plainlist) —— MediaWiki 导航框核心 */
+.plainlist ul,
+.plainlist ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.hlist dl,
+.hlist ol,
+.hlist ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.hlist dd,
+.hlist dt,
+.hlist li {
+    display: inline;
+    margin: 0;
+}
+
+.hlist dd::after,
+.hlist li::after {
+    content: " · ";
+    font-weight: 700;
+    color: var(--ws-text-3);
+}
+
+.hlist dd:last-child::after,
+.hlist dt:last-child::after,
+.hlist li:last-child::after {
+    content: none;
+}
+
+.nowraplinks a,
+.nowraplinks [data-wiki] {
+    white-space: nowrap;
+}
+
+/* 通用布局辅助类 */
+.flex-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-start;
+}
+
+.flex-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.columns {
+    column-gap: 20px;
+}
+
+.center {
+    text-align: center;
+}
+
+.floatright {
+    float: right;
+    clear: right;
+    margin: 0 0 12px 16px;
+}
+
+.floatleft {
+    float: left;
+    clear: left;
+    margin: 0 16px 12px 0;
 }
 
 hr {
@@ -229,18 +342,19 @@ th.ws-sort-desc::after {
     opacity: 0.9;
 }
 
-/* 信息框（兼容标准 MediaWiki .infobox 与 Fandom .portable-infobox） */
+/* 信息框（兼容标准 MediaWiki .infobox、PortableInfobox 与 wiki.gg DRUID Infobox） */
 .infobox,
-aside.portable-infobox {
+aside.portable-infobox,
+.druid-infobox {
     float: right;
     clear: right;
-    width: 300px;
+    width: 308px;
     max-width: 100%;
     margin: 0 0 16px 20px;
     padding: 8px;
-    background-color: var(--ws-surface);
+    background-color: var(--ws-surface-1);
     border: 1px solid var(--ws-border);
-    border-radius: 8px;
+    border-radius: 12px;
     font-size: 0.92em;
     line-height: 1.5;
 }
@@ -258,30 +372,111 @@ table.infobox td {
 
 table.infobox th {
     text-align: left;
-    color: var(--ws-muted);
+    color: var(--ws-text-2);
     font-weight: 600;
 }
 
+/* PortableInfobox 完整结构（wiki.gg / Fandom） */
+aside.portable-infobox {
+    padding: 0;
+    overflow: hidden;
+}
+
 aside.portable-infobox .pi-title {
-    margin: -8px -8px 8px;
-    padding: 8px 12px;
-    background-color: var(--ws-surface-strong);
+    margin: 0;
+    padding: 10px 12px;
+    background-color: var(--ws-surface-2);
     color: var(--ws-heading);
-    font-size: 1.15em;
+    font-size: 1.12em;
     font-weight: 700;
     text-align: center;
-    border-radius: 7px 7px 0 0;
+}
+
+aside.portable-infobox .pi-header {
+    margin: 0;
+    padding: 7px 12px;
+    background-color: var(--ws-surface-2);
+    color: var(--ws-heading);
+    font-size: 0.96em;
+    font-weight: 600;
+    text-align: center;
+    border-top: 1px solid var(--ws-border-subtle);
+}
+
+aside.portable-infobox .pi-collapse > .pi-header {
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+aside.portable-infobox .pi-collapse > .pi-header::after {
+    content: "▾";
+    font-size: 0.85em;
+    color: var(--ws-text-2);
+}
+
+aside.portable-infobox .pi-collapse.pi-collapse-closed > .pi-header::after {
+    content: "▸";
+}
+
+aside.portable-infobox .pi-collapse.pi-collapse-closed > :not(.pi-header) {
+    display: none;
 }
 
 aside.portable-infobox .pi-image {
     text-align: center;
-    margin: 8px 0;
+    margin: 0;
+    padding: 10px;
+}
+
+aside.portable-infobox .pi-image-thumbnail {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+}
+
+aside.portable-infobox .pi-image-collection-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    list-style: none;
+    margin: 0;
+    padding: 6px 8px;
+    background-color: var(--ws-surface-2);
+    border-top: 1px solid var(--ws-border-subtle);
+}
+
+aside.portable-infobox .pi-image-collection-tabs li {
+    margin: 0;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.85em;
+    color: var(--ws-text-2);
+    cursor: pointer;
+}
+
+aside.portable-infobox .pi-image-collection-tabs li.current {
+    background-color: var(--ws-surface-3);
+    color: var(--ws-heading);
+    font-weight: 600;
+}
+
+aside.portable-infobox .pi-image-collection-tab-content {
+    display: none;
+}
+
+aside.portable-infobox .pi-image-collection-tab-content.current {
+    display: block;
 }
 
 aside.portable-infobox .pi-data {
     display: flex;
     gap: 8px;
-    padding: 5px 4px;
+    padding: 6px 10px;
     border-top: 1px solid var(--ws-border-subtle);
 }
 
@@ -289,12 +484,145 @@ aside.portable-infobox .pi-data-label {
     flex: 0 0 40%;
     margin: 0;
     font-size: 1em;
-    color: var(--ws-muted);
+    color: var(--ws-text-2);
     font-weight: 600;
 }
 
 aside.portable-infobox .pi-data-value {
     flex: 1 1 auto;
+    min-width: 0;
+}
+
+aside.portable-infobox .pi-horizontal-group {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    text-align: center;
+    border-top: 1px solid var(--ws-border-subtle);
+}
+
+aside.portable-infobox .pi-horizontal-group th,
+aside.portable-infobox .pi-horizontal-group td {
+    padding: 5px 6px;
+    border-right: 1px solid var(--ws-border-subtle);
+}
+
+aside.portable-infobox .pi-horizontal-group th:last-child,
+aside.portable-infobox .pi-horizontal-group td:last-child {
+    border-right: none;
+}
+
+aside.portable-infobox .pi-horizontal-group th {
+    background-color: var(--ws-surface-2);
+    color: var(--ws-text-2);
+    font-weight: 600;
+    font-size: 0.9em;
+}
+
+aside.portable-infobox .pi-smart-group-head,
+aside.portable-infobox .pi-smart-group-body {
+    display: flex;
+    border-top: 1px solid var(--ws-border-subtle);
+}
+
+aside.portable-infobox .pi-smart-data-label,
+aside.portable-infobox .pi-smart-data-value {
+    flex: 1 1 0;
+    padding: 5px 6px;
+    text-align: center;
+    border-right: 1px solid var(--ws-border-subtle);
+}
+
+aside.portable-infobox .pi-smart-data-label:last-child,
+aside.portable-infobox .pi-smart-data-value:last-child {
+    border-right: none;
+}
+
+/* wiki.gg DRUID Infobox (ext.gadget.druid) */
+.druid-infobox {
+    padding: 0;
+    overflow: hidden;
+}
+
+.druid-title,
+.druid-section-header {
+    padding: 8px 12px;
+    background-color: var(--ws-surface-2);
+    color: var(--ws-heading);
+    font-weight: 700;
+    text-align: center;
+    border-top: 1px solid var(--ws-border-subtle);
+}
+
+.druid-title {
+    border-top: none;
+    font-size: 1.1em;
+}
+
+.druid-main-images,
+.druid-image {
+    padding: 10px;
+    text-align: center;
+}
+
+.druid-row {
+    display: flex;
+    gap: 8px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--ws-border-subtle);
+    align-items: baseline;
+}
+
+.druid-label {
+    flex: 0 0 40%;
+    color: var(--ws-text-2);
+    font-weight: 600;
+}
+
+.druid-data {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.druid-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    border-top: 1px solid var(--ws-border-subtle);
+}
+
+.druid-grid-item {
+    padding: 6px 8px;
+    text-align: center;
+    border-right: 1px solid var(--ws-border-subtle);
+    border-bottom: 1px solid var(--ws-border-subtle);
+}
+
+.druid-toggleable-data-empty {
+    display: none;
+}
+
+.druid-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 8px;
+    background-color: var(--ws-surface-2);
+    border-top: 1px solid var(--ws-border-subtle);
+}
+
+.druid-tab {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.85em;
+    color: var(--ws-text-2);
+    cursor: pointer;
+}
+
+.druid-tab.druid-tab-active,
+.druid-tab[aria-selected="true"] {
+    background-color: var(--ws-surface-3);
+    color: var(--ws-heading);
+    font-weight: 600;
 }
 
 /* 缩略图（兼容旧版 .thumb 与 MediaWiki 1.40+ figure） */
@@ -366,34 +694,55 @@ li.gallerybox .gallerytext {
     text-align: center;
 }
 
-/* 导航框 (.navbox) */
-.navbox {
+/* 导航框（标准 .navbox / .navbox-inner 与自定义 .navbox2*） */
+.navbox,
+.navbox2body {
     clear: both;
     width: 100%;
     margin: 16px 0;
-    padding: 4px;
-    background-color: var(--ws-surface);
+    padding: 6px;
+    background-color: var(--ws-surface-1);
     border: 1px solid var(--ws-border);
-    border-radius: 8px;
+    border-radius: 12px;
     font-size: 0.9em;
 }
 
+.navbox-inner {
+    width: 100%;
+    border-collapse: collapse;
+}
+
 .navbox-title,
-.navbox-abovebelow {
+.navbox-abovebelow,
+.navbox2header,
+.navbox2title {
     background-color: var(--ws-surface-2);
     color: var(--ws-heading);
     font-weight: 600;
     text-align: center;
     padding: 6px 10px;
-    border-radius: 5px;
+    border-radius: 8px;
 }
 
 .navbox-group {
     background-color: var(--ws-surface-2);
     font-weight: 600;
-    padding: 4px 10px;
+    padding: 5px 10px;
     text-align: right;
     white-space: nowrap;
+}
+
+.navbox-list,
+.navbox2list {
+    padding: 5px 10px;
+}
+
+.navbox-odd {
+    background-color: transparent;
+}
+
+.navbox-even {
+    background-color: var(--ws-surface-0);
 }
 
 .navbox-subgroup {
@@ -405,22 +754,119 @@ li.gallerybox .gallerytext {
     background-color: var(--ws-surface-3);
 }
 
-.navbox-list {
-    padding: 4px 10px;
-}
-
-/* 提示框 (.mbox / .ambox / .message-box) */
+/* 提示框 (.mbox / .ambox / .message-box) 及语义色条变体 */
 .mbox,
 .ambox,
+.tmbox,
 .ombox,
 .imbox,
 .cmbox,
 .message-box {
-    margin: 10px 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0;
     padding: 10px 14px;
-    background-color: var(--ws-surface);
+    background-color: var(--ws-surface-1);
     border: 1px solid var(--ws-border);
     border-left: 4px solid var(--ws-accent);
+    border-radius: 10px;
+}
+
+table.mbox,
+table.ambox,
+table.tmbox,
+table.ombox,
+table.imbox,
+table.cmbox {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.ambox-image {
+    flex: 0 0 auto;
+    padding: 2px 6px 2px 0;
+    text-align: center;
+}
+
+.ambox-text,
+.ambox-content {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ambox-red,
+.ambox-delete,
+.ambox-speedy,
+.ambox-serious {
+    border-left-color: var(--ws-red);
+}
+
+.ambox-orange {
+    border-left-color: var(--ws-orange);
+}
+
+.ambox-yellow,
+.ambox-style {
+    border-left-color: var(--ws-yellow);
+}
+
+.ambox-green,
+.ambox-move {
+    border-left-color: var(--ws-green);
+}
+
+.ambox-blue,
+.ambox-notice {
+    border-left-color: var(--ws-accent);
+}
+
+/* 原生折叠块 (<details> / <summary>) */
+details {
+    margin: 12px 0;
+    background-color: var(--ws-surface-1);
+    border: 1px solid var(--ws-border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+details > summary {
+    padding: 10px 14px;
+    font-weight: 600;
+    color: var(--ws-heading);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 150ms cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+details > summary:hover {
+    background-color: var(--ws-fill-hover);
+}
+
+details[open] > summary {
+    border-bottom: 1px solid var(--ws-border-subtle);
+}
+
+details > :not(summary) {
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+/* 内嵌视频容器 (figure.embedvideo) */
+figure.embedvideo,
+.embedvideo {
+    margin: 12px 0;
+    padding: 8px;
+    max-width: 100%;
+    background-color: var(--ws-surface-1);
+    border: 1px solid var(--ws-border);
+    border-radius: 10px;
+}
+
+figure.embedvideo video,
+figure.embedvideo iframe {
+    max-width: 100%;
     border-radius: 6px;
 }
 
@@ -508,9 +954,22 @@ pre code {
 }
 
 /* 脚注与引用 */
+.mw-references-wrap {
+    margin: 10px 0;
+}
+
+.mw-references-columns {
+    column-width: 28em;
+    column-gap: 24px;
+}
+
 .references {
     font-size: 0.9em;
-    color: var(--ws-muted);
+    color: var(--ws-text-2);
+}
+
+.mw-cite-backlink {
+    margin-right: 4px;
 }
 
 /* 音频播放按钮 */
@@ -575,8 +1034,11 @@ table.wikitable code {
 
     .infobox,
     aside.portable-infobox,
+    .druid-infobox,
     .tright,
     .tleft,
+    .floatright,
+    .floatleft,
     figure.mw-halign-right,
     figure.mw-halign-left {
         float: none !important;
