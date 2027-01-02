@@ -52,6 +52,7 @@ namespace Terraria_Wiki.Services
         private readonly LocalizationService _loc;
         private readonly StoragePathService _storagePath;
         private readonly AppTaskRunner _taskRunner;
+        private readonly WikiProbeService _wikiProbe;
         private const int PageConcurrency = 8;
         private int _maxRetryAttempts;
         private int _resConcurrency;
@@ -67,13 +68,13 @@ namespace Terraria_Wiki.Services
         private readonly SemaphoreSlim _taskSaveLock = new(1, 1);
         private readonly SemaphoreSlim _resourceProgressLock = new(1, 1);
 
-        public DataService(LogService logService, LocalizationService localizationService, StoragePathService storagePath, AppTaskRunner taskRunner)
+        public DataService(LogService logService, LocalizationService localizationService, StoragePathService storagePath, AppTaskRunner taskRunner, WikiProbeService wikiProbe)
         {
             _log = logService;
             _loc = localizationService;
             _storagePath = storagePath;
             _taskRunner = taskRunner;
-            
+            _wikiProbe = wikiProbe;
         }
 
         public async Task StartOrResumeDownloadAsync(bool includeResources)
@@ -225,6 +226,8 @@ namespace Terraria_Wiki.Services
                             File.Copy(existingResourceList, _resListPath, true);
                         await SaveAppTaskAsync();
                         await CleanupBrokenNodeCountLimitPagesOnceAsync(wikiBook);
+                        if (!string.Equals(wikiBook.SiteProfile, "huiji", StringComparison.OrdinalIgnoreCase))
+                            await _wikiProbe.FetchAndSaveSiteStylesAsync(wikiBook, token);
                         await ExecuteDownloadAsync(task, token);
                     },
                     showError: true);
@@ -504,6 +507,9 @@ namespace Terraria_Wiki.Services
                         ConfigureRetryPaths(task.TaskDirectory);
                         ConfigurePublicFailedPaths(wikiId);
                         await SaveAppTaskAsync();
+                        var activeBook = App.AppStateManager?.ActiveWikiBook;
+                        if (activeBook is not null && !string.Equals(activeBook.SiteProfile, "huiji", StringComparison.OrdinalIgnoreCase))
+                            await _wikiProbe.FetchAndSaveSiteStylesAsync(activeBook, token);
                         await ExecuteUpdateAsync(task, token);
                     },
                     cancellationToken);

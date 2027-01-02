@@ -188,7 +188,8 @@ namespace Terraria_Wiki.Services
             }
 
             // ==========================================
-            // 路由策略 1.5: 动态缓存的站点原生样式 (/site-styles.css)
+            // 路由策略 1.5: 动态缓存或内置打包的站点原生样式 (/site-styles.css)
+            // 优先级：AppData 动态更新副本 > Resources/Raw/Web/{DataFolder}/site-styles.css > fallback.css
             // ==========================================
             if (path.Equals("/site-styles.css", StringComparison.OrdinalIgnoreCase))
             {
@@ -200,6 +201,16 @@ namespace Terraria_Wiki.Services
                     {
                         var cssBytes = await File.ReadAllBytesAsync(localCssPath);
                         return new WikiContentResponse(cssBytes, "text/css; charset=utf-8", ComputeETag(path, cssBytes), "no-cache");
+                    }
+
+                    var bundledCssAsset = $"Web/{dataFolder}/site-styles.css";
+                    if (await FileSystem.AppPackageFileExistsAsync(bundledCssAsset))
+                    {
+                        using var bStream = await FileSystem.OpenAppPackageFileAsync(bundledCssAsset);
+                        using var bMs = new MemoryStream();
+                        await bStream.CopyToAsync(bMs);
+                        var bBytes = bMs.ToArray();
+                        return new WikiContentResponse(bBytes, "text/css; charset=utf-8", ComputeETag(path, bBytes), "no-cache");
                     }
                 }
 
@@ -220,6 +231,7 @@ namespace Terraria_Wiki.Services
 
             // ==========================================
             // 路由策略 1.6: 站点样式伴随静态图片 (/site-assets/...)
+            // 优先级：AppData 动态更新副本 > Resources/Raw/Web/{DataFolder}/site-assets/{file}
             // ==========================================
             if (path.StartsWith("/site-assets/", StringComparison.OrdinalIgnoreCase))
             {
@@ -234,6 +246,16 @@ namespace Terraria_Wiki.Services
                         {
                             var assetBytes = await File.ReadAllBytesAsync(localAssetPath);
                             return new WikiContentResponse(assetBytes, GetMimeType(safeName), ComputeETag(path, assetBytes), CacheControlFor(path));
+                        }
+
+                        var bundledAssetPath = $"Web/{dataFolder}/site-assets/{safeName}";
+                        if (await FileSystem.AppPackageFileExistsAsync(bundledAssetPath))
+                        {
+                            using var baStream = await FileSystem.OpenAppPackageFileAsync(bundledAssetPath);
+                            using var baMs = new MemoryStream();
+                            await baStream.CopyToAsync(baMs);
+                            var baBytes = baMs.ToArray();
+                            return new WikiContentResponse(baBytes, GetMimeType(safeName), ComputeETag(path, baBytes), CacheControlFor(path));
                         }
                     }
                 }
@@ -395,11 +417,12 @@ namespace Terraria_Wiki.Services
             // ★ 同上，改动 wiki-app-common.js（公共注入样式、右键菜单、缩放等）时把这里 +1。
             // 它同样在 /_common/ 下、按 immutable 缓存一年，不加 v= 的话真机上跑的还是旧脚本
             // （比如"关掉 iOS 文本自动放大"那段注入样式根本不会生效）。
-            const string commonVersion = "5";
+            const string commonVersion = "6";
+            const string themeEngineVersion = "2";
 
             content = content.Replace("src=\"/_common/iframe-bridge.js\"", $"src=\"/_common/iframe-bridge.js?book={version}&v={bridgeVersion}\"")
                 .Replace("src=\"/_common/wiki-app-common.js\"", $"src=\"/_common/wiki-app-common.js?book={version}&v={commonVersion}\"")
-                .Replace("src=\"/_common/apple-theme-engine.js\"", $"src=\"/_common/apple-theme-engine.js?book={version}\"")
+                .Replace("src=\"/_common/apple-theme-engine.js\"", $"src=\"/_common/apple-theme-engine.js?book={version}&v={themeEngineVersion}\"")
                 .Replace("src=\"/_common/wiki-math.js\"", $"src=\"/_common/wiki-math.js?book={version}\"")
                 .Replace("src=\"/_common/handy-scroll.js\"", $"src=\"/_common/handy-scroll.js?book={version}\"")
                 .Replace("src=\"/_common/viewer/viewer.min.js\"", $"src=\"/_common/viewer/viewer.min.js?book={version}\"")

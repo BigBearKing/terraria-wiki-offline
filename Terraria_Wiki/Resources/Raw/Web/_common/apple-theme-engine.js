@@ -214,10 +214,16 @@
     function captureSiteColorModel() {
         if (cachedRootVarDefs !== null) return;
 
-        // 1. 测量原站基准亮度（从原站 :root 背景变量或规则采样，避免读到 base.css 自己的 --ws-surface-0）
+        // 1. 测量原站基准亮度（从原站 :root 背景变量采样，避免读到 base.css 自己的 --ws-surface-0）
         const initialRootStyle = window.getComputedStyle(document.documentElement);
         let sampledBase = null;
-        for (const baseVar of ["--theme-background", "--wiki-content-background-color", "--background-color-base"]) {
+        for (const baseVar of [
+            "--theme-background",
+            "--theme-content-background",
+            "--theme-page-background-color",
+            "--wiki-content-background-color",
+            "--background-color-base"
+        ]) {
             const val = initialRootStyle.getPropertyValue(baseVar).trim();
             if (val) {
                 const c = resolveCssColor(val, true);
@@ -234,9 +240,23 @@
         }
         baselineLuminance = sampledBase;
 
-        // 2. 收集 /site-styles.css 中的 :root 变量名与所有含字面颜色的样式规则
+        // 2. 收集 /site-styles.css 中的 :root 变量名、每个变量的实际消费角色（bg/text/border）与所有含字面颜色的样式规则
         const varNames = new Set();
+        const varRoles = new Map(); // varName -> Set<'bg'|'text'|'border'>
+        const varAliasDeps = new Map(); // varName -> Set<referencedVarName>
         const literalRules = [];
+        const VAR_REF_RE = /var\(\s*(--[a-zA-Z0-9_-]+)/g;
+
+        const recordVarUsage = (rawValue, role) => {
+            if (!rawValue || !rawValue.includes("var(")) return;
+            VAR_REF_RE.lastIndex = 0;
+            let m;
+            while ((m = VAR_REF_RE.exec(rawValue)) !== null) {
+                const vName = m[1];
+                if (!varRoles.has(vName)) varRoles.set(vName, new Set());
+                varRoles.get(vName).add(role);
+            }
+        };
 
         const walkRules = (ruleList, mediaCondition = null) => {
             if (!ruleList) return;
@@ -250,11 +270,31 @@
                             const prop = style[i];
                             if (prop.startsWith("--")) {
                                 varNames.add(prop);
+                                const vVal = style.getPropertyValue(prop);
+                                if (vVal && vVal.includes("var(")) {
+                                    VAR_REF_RE.lastIndex = 0;
+                                    let m;
+                                    while ((m = VAR_REF_RE.exec(vVal)) !== null) {
+                                        if (!varAliasDeps.has(prop)) varAliasDeps.set(prop, new Set());
+                                        varAliasDeps.get(prop).add(m[1]);
+                                    }
+                                }
                             }
                         }
                     }
 
                     if (shouldSkipSelector(sel)) continue;
+
+                    // 记录普通规则中各 CSS 变量被用于背景/文字/边框的真实角色
+                    recordVarUsage(style.getPropertyValue("background"), "bg");
+                    recordVarUsage(style.getPropertyValue("background-color"), "bg");
+                    recordVarUsage(style.getPropertyValue("background-image"), "bg");
+                    recordVarUsage(style.getPropertyValue("color"), "text");
+                    recordVarUsage(style.getPropertyValue("border-top-color"), "border");
+                    recordVarUsage(style.getPropertyValue("border-right-color"), "border");
+                    recordVarUsage(style.getPropertyValue("border-bottom-color"), "border");
+                    recordVarUsage(style.getPropertyValue("border-left-color"), "border");
+                    recordVarUsage(style.getPropertyValue("outline-color"), "border");
 
                     const propsToRecord = [];
                     const checkProp = (propName, role) => {
@@ -309,13 +349,28 @@
             } catch (_) { }
         }
 
-        // 3. 解析每个 :root 变量的原始颜色值并分类
+        // 2.5 传递变量别名角色（例如 --custom-mode-theme-background-color: var(--theme-accent-color) 时，
+        // 若外层被用作 bg，则其引用的 --theme-accent-color 也继承 bg 角色，绝不会误判为 text）
+        for (let pass = 0; pass < 3; pass++) {
+            for (const [aliasVar, targets] of varAliasDeps.entries()) {
+                const roles = varRoles.get(aliasVar);
+                if (!roles || roles.size === 0) continue;
+                for (const target of targets) {
+                    if (!varRoles.has(target)) varRoles.set(target, new Set());
+                    for (const r of roles) varRoles.get(target).add(r);
+                }
+            }
+        }
+
+        // 3. 解析每个 :root 变量的原始颜色值并分类（优先依据真实消费角色，再用变量名兜底）
         const rootStyle = window.getComputedStyle(document.documentElement);
         const varDefs = [];
         for (const name of varNames) {
             const lower = name.toLowerCase();
-            // 绝不碰尺寸、间距、字体、Logo、图标与我们自己的 --ws-* 变量
+            // 绝不碰尺寸、间距、字体、Logo、图标、纯 RGB 数字元组（*--rgb）与我们自己的 --ws-* 变量
             if (lower.startsWith("--ws-") ||
+                lower.endsWith("--rgb") ||
+                lower.endsWith("-rgb") ||
                 lower.includes("top-background") ||
                 lower.includes("logo") ||
                 lower.includes("icon") ||
@@ -337,20 +392,26 @@
             const rawVal = rootStyle.getPropertyValue(name).trim();
             if (!rawVal) continue;
 
+            const usedRoles = varRoles.get(name);
             let role = null;
             if (lower.includes("shadow")) {
                 role = "shadow";
-            } else if (lower.includes("border") || lower.includes("-hr-") || lower.endsWith("-hr") || lower.includes("separator") || lower.includes("divider")) {
-                role = "border";
-            } else if (lower.includes("background") || lower.includes("surface") || lower.includes("-bg")) {
-                role = "bg";
             } else if (lower.includes("redlink") || lower.includes("destructive") || lower.includes("error") || lower.includes("alert")) {
                 role = "redlink";
             } else if (lower.includes("visited")) {
                 role = "visited";
             } else if (lower.includes("link") || lower.includes("progressive")) {
                 role = "link";
-            } else if (lower.includes("text") || lower.includes("heading") || lower.includes("color")) {
+            } else if (lower.includes("background") || lower.includes("surface") || lower.includes("-bg")) {
+                role = "bg";
+            } else if (lower.includes("border") || lower.includes("-hr-") || lower.endsWith("-hr") || lower.includes("separator") || lower.includes("divider")) {
+                role = "border";
+            } else if (usedRoles && usedRoles.has("bg") && !lower.includes("text") && !lower.includes("label")) {
+                // 真实消费在 background/background-color 中（如瑟银 --theme-accent-color），强制按背景色阶映射
+                role = "bg";
+            } else if (usedRoles && usedRoles.has("border") && !usedRoles.has("text")) {
+                role = "border";
+            } else if (lower.includes("text") || lower.includes("heading") || lower.includes("label") || lower.includes("color")) {
                 role = "text";
             }
 
@@ -399,6 +460,8 @@
             }
             if (v.role === "bg") {
                 const isMainBg = lower === "--theme-background" ||
+                    lower === "--theme-content-background" ||
+                    lower === "--theme-page-background-color" ||
                     lower === "--wiki-content-background-color" ||
                     lower === "--background-color-base";
                 const isHeaderOrAccent = lower.includes("heading") || lower.includes("header") || lower.includes("accent") || lower.includes("highlight") || lower.includes("button");
@@ -406,6 +469,8 @@
 
                 if (isMainBg) {
                     decls.push(`${v.name}:var(--ws-surface-0)`);
+                } else if (isHeaderOrAccent && (!v.rgba || !isVividSemanticColor(rgbToHsl(v.rgba.r, v.rgba.g, v.rgba.b)))) {
+                    decls.push(`${v.name}:var(--ws-surface-2)`);
                 } else if (v.rgba) {
                     const mapped = mapSurfaceColor(v.rgba, isDark, isBox || isHeaderOrAccent);
                     decls.push(`${v.name}:${mapped}`);
@@ -535,22 +600,38 @@
         }
     }
 
+    let isActive = false;
+
+    function restoreInlineStyles(rootEl) {
+        if (!rootEl) return;
+        const nodes = rootEl.querySelectorAll("[data-ws-inline-captured='1']");
+        for (const el of nodes) {
+            if (el.dataset.wsOrigBg !== undefined) el.style.backgroundColor = el.dataset.wsOrigBg;
+            else if (el.dataset.wsOrigBgShort !== undefined) el.style.background = el.dataset.wsOrigBgShort;
+            if (el.dataset.wsOrigColor !== undefined) el.style.color = el.dataset.wsOrigColor;
+            if (el.dataset.wsOrigBorder !== undefined) el.style.borderColor = el.dataset.wsOrigBorder;
+        }
+    }
+
     function ensureObserver() {
         if (observer) return;
         const target = document.getElementById("mw-content-text");
         if (!target) return;
         observer = new MutationObserver(() => {
-            if (observerPending) return;
+            if (!isActive || observerPending) return;
             observerPending = true;
             requestAnimationFrame(() => {
                 observerPending = false;
-                remapInlineStyles(document.getElementById("mw-content-text"), currentIsDark);
+                if (isActive) {
+                    remapInlineStyles(document.getElementById("mw-content-text"), currentIsDark);
+                }
             });
         });
         observer.observe(target, { childList: true, subtree: true });
     }
 
     function apply(isDark) {
+        isActive = true;
         currentIsDark = Boolean(isDark);
         captureSiteColorModel();
 
@@ -560,8 +641,18 @@
         ensureObserver();
     }
 
+    function reset() {
+        isActive = false;
+        upsertStyleTag(STYLE_VARS_ID, "");
+        upsertStyleTag(STYLE_RULES_ID, "");
+        restoreInlineStyles(document.getElementById("mw-content-text"));
+    }
+
     window.appleThemeEngine = {
         apply,
-        refreshInline: () => remapInlineStyles(document.getElementById("mw-content-text"), currentIsDark)
+        reset,
+        refreshInline: () => {
+            if (isActive) remapInlineStyles(document.getElementById("mw-content-text"), currentIsDark);
+        }
     };
 })();

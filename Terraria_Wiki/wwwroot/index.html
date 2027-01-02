@@ -280,6 +280,10 @@
     <script>
         const pendingCsharpCalls = {};
 
+        window.applyContentTheme = function (themeState) {
+            hostBridge.sendToIframe({ type: "req", id: '998', method: "ChangeTheme", data: themeState });
+        };
+
         window.toggleTheme = function (savedContentTheme) {
             document.documentElement.classList.add('is-switching-theme');
 

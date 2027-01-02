@@ -13,8 +13,8 @@
 @layer mw-defaults, site-styles, generic-overrides;
 
 @layer generic-overrides {
-    /* 0. Apple HIG 4 级亮/暗色阶语义 Token（与宿主 variables.css 严格同源） */
-    html,
+    /* 0. Apple HIG 4 级亮/暗色阶语义 Token（仅在 html.light / html.dark 生效；
+          设置选「Wiki 原版」时 html 不挂 light/dark 类，保留原站背景与配色） */
     html.light {
         --ws-surface-0: #ffffff;
         --ws-surface-1: #f2f2f7;
@@ -61,7 +61,8 @@
         -webkit-text-size-adjust: 100%;
     }
 
-    body {
+    html.light body,
+    html.dark body {
         background: transparent !important;
         color: var(--ws-text-primary);
     }
@@ -114,11 +115,27 @@
         z-index: 2;
     }
 
-    /* 4. 主内容卡片与页脚整体衔接（统一 Apple Surface 0 卡片 + 柔和阴影；上内边距自动避让草坪等顶边装饰条） */
+    /* 4. 主内容卡片与页脚整体衔接（原版模式仅保几何与间距，亮/暗模式叠加 Apple Surface 0/1 色阶） */
     #content.mw-body {
         margin-left: 0;
         margin-right: 0;
         padding-top: calc(var(--layout-padding-y, 20px) + var(--theme-top-background-height, 0px) + 8px);
+        border-radius: var(--theme-widget-border-radius, 12px) var(--theme-widget-border-radius, 12px) 0 0;
+        box-shadow: var(--theme-widget-shadow, none);
+    }
+
+    #footer.mw-footer {
+        clear: both;
+        margin: 0;
+        padding: 14px var(--layout-padding-x, 24px);
+        background: var(--theme-background, transparent);
+        border-radius: 0 0 var(--theme-widget-border-radius, 12px) var(--theme-widget-border-radius, 12px);
+        box-shadow: var(--theme-inner-shadow, none), var(--theme-widget-shadow, none);
+        font-size: 0.86em;
+    }
+
+    html.light #content.mw-body,
+    html.dark #content.mw-body {
         background: var(--ws-surface-0);
         color: var(--ws-text-primary);
         border: 1px solid var(--ws-separator);
@@ -127,16 +144,13 @@
         box-shadow: var(--ws-card-shadow);
     }
 
-    #footer.mw-footer {
-        clear: both;
-        margin: 0;
-        padding: 14px var(--layout-padding-x, 24px);
+    html.light #footer.mw-footer,
+    html.dark #footer.mw-footer {
         background: var(--ws-surface-1);
         color: var(--ws-text-secondary);
         border: 1px solid var(--ws-separator);
         border-radius: 0 0 12px 12px;
         box-shadow: var(--ws-card-shadow);
-        font-size: 0.86em;
     }
 
     #footer-info {

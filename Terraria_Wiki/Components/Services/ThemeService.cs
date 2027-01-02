@@ -25,9 +25,21 @@ namespace Terraria_Wiki.Services
 
         public static async Task SetContentThemeAsync(string value)
         {
-
             Preferences.Default.Set("ContentTheme", value);
-
+            if (JS is not null)
+            {
+                string iframeState = value == "original"
+                    ? "Original"
+                    : (App.AppStateManager.IsDarkTheme ? "True" : "False");
+                try
+                {
+                    await JS.InvokeVoidAsync("applyContentTheme", iframeState);
+                }
+                catch
+                {
+                    // 设置页打开时若 iframe 尚未挂载则忽略，下次打开将从 GetIframeThemeState() 读取最新配置
+                }
+            }
         }
 
 

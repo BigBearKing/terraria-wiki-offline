@@ -87,6 +87,8 @@
             changeTheme('True');
         } else if (initialTheme === "light") {
             changeTheme('False');
+        } else if (initialTheme === "original") {
+            changeTheme('Original');
         }
 
         await loadLocalization();
@@ -746,7 +748,13 @@
      */
     function changeTheme(isDarkTheme) {
         const root = document.documentElement;
-        const isDark = isDarkTheme === true || String(isDarkTheme).toLowerCase() === "true";
+        const raw = String(isDarkTheme ?? "").trim().toLowerCase();
+        if (raw === "original") {
+            root.classList.remove("dark", "light", "view-dark", "view-light", "skin-theme-clientpref-night", "skin-theme-clientpref-day");
+            window.dispatchEvent(new CustomEvent("wiki-theme-changed", { detail: { mode: "original", isDark: false } }));
+            return;
+        }
+        const isDark = isDarkTheme === true || raw === "true";
         if (isDark) {
             root.classList.remove("light", "view-light", "skin-theme-clientpref-day");
             root.classList.add("dark", "view-dark", "skin-theme-clientpref-night");
@@ -754,7 +762,7 @@
             root.classList.remove("dark", "view-dark", "skin-theme-clientpref-night");
             root.classList.add("light", "view-light", "skin-theme-clientpref-day");
         }
-        window.dispatchEvent(new CustomEvent("wiki-theme-changed", { detail: { isDark } }));
+        window.dispatchEvent(new CustomEvent("wiki-theme-changed", { detail: { mode: isDark ? "dark" : "light", isDark } }));
     }
 
     /**

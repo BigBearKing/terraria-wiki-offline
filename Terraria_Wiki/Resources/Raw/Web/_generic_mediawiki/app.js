@@ -366,8 +366,12 @@ function refresh() {
     window.appleThemeEngine?.refreshInline?.();
 }
 
-function applyUniversalTheme(isDark) {
-    window.appleThemeEngine?.apply?.(Boolean(isDark));
+function applyUniversalTheme(mode) {
+    if (mode === "original") {
+        window.appleThemeEngine?.reset?.();
+        return;
+    }
+    window.appleThemeEngine?.apply?.(mode === "dark");
 }
 
 function initUniversalThemeEngine() {
@@ -375,20 +379,22 @@ function initUniversalThemeEngine() {
     window._universalThemeInitialized = true;
 
     window.addEventListener("wiki-theme-changed", (event) => {
-        const isDark = Boolean(event?.detail?.isDark);
-        requestAnimationFrame(() => applyUniversalTheme(isDark));
+        const mode = event?.detail?.mode || (event?.detail?.isDark ? "dark" : "light");
+        requestAnimationFrame(() => applyUniversalTheme(mode));
     });
 
     const applyInitial = () => {
         const root = document.documentElement;
-        if (root.classList.contains("dark")) {
-            applyUniversalTheme(true);
+        const themeParam = new URLSearchParams(window.location.search).get("theme");
+        if (themeParam === "original") {
+            applyUniversalTheme("original");
+        } else if (root.classList.contains("dark")) {
+            applyUniversalTheme("dark");
         } else if (root.classList.contains("light")) {
-            applyUniversalTheme(false);
+            applyUniversalTheme("light");
         } else {
-            const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false;
-            root.classList.add(prefersDark ? "dark" : "light");
-            applyUniversalTheme(prefersDark);
+            // 未指定 light/dark（默认原版模式），不做 Apple 覆盖
+            applyUniversalTheme("original");
         }
     };
 

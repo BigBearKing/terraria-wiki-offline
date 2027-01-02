@@ -282,9 +282,7 @@ public sealed class WikiProbeService
 
         try
         {
-            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            int totalBytes = 0;
-            int inlinedImports = 0;
+            var fetchState = new CssFetchState();
             var merged = new System.Text.StringBuilder(128 * 1024);
 
             // 第一段：优先按目标站首页 <head> 声明的真实样式链接拉取核心皮肤与扩展模块
@@ -299,9 +297,7 @@ public sealed class WikiProbeService
                         coreUrl,
                         book.UseTls,
                         depth: 0,
-                        visited,
-                        ref totalBytes,
-                        ref inlinedImports,
+                        fetchState,
                         cancellationToken);
                     if (!string.IsNullOrWhiteSpace(css))
                         merged.AppendLine(css);
@@ -313,9 +309,7 @@ public sealed class WikiProbeService
                     coreFallbackUrl,
                     book.UseTls,
                     depth: 0,
-                    visited,
-                    ref totalBytes,
-                    ref inlinedImports,
+                    fetchState,
                     cancellationToken);
                 if (!string.IsNullOrWhiteSpace(coreCss))
                     merged.AppendLine(coreCss);
@@ -323,16 +317,16 @@ public sealed class WikiProbeService
 
             // 第二段：后加载 site.styles（及其 @import 链），保持与原站一致的原生层叠顺序
             bool loadedAnySiteStyles = false;
-            var siteTargets = discoveredSiteUrls.Count > 0 ? discoveredSiteUrls : [siteStylesUrl];
+            var siteTargets = discoveredSiteUrls.Count > 0
+                ? discoveredSiteUrls
+                : new List<string> { siteStylesUrl };
             foreach (string sUrl in siteTargets)
             {
                 string siteCss = await FetchCssWithImportsAsync(
                     sUrl,
                     book.UseTls,
                     depth: 0,
-                    visited,
-                    ref totalBytes,
-                    ref inlinedImports,
+                    fetchState,
                     cancellationToken);
                 if (!string.IsNullOrWhiteSpace(siteCss))
                 {
@@ -348,9 +342,7 @@ public sealed class WikiProbeService
                     siteStylesUrl,
                     book.UseTls,
                     depth: 0,
-                    visited,
-                    ref totalBytes,
-                    ref inlinedImports,
+                    fetchState,
                     cancellationToken);
                 if (!string.IsNullOrWhiteSpace(siteCss))
                     merged.AppendLine(siteCss);
@@ -377,7 +369,7 @@ public sealed class WikiProbeService
                 rawCss,
                 wrapInLayer: true,
                 includeHeaderComment: true,
-                inlinedImports: inlinedImports,
+                inlinedImports: fetchState.InlinedImports,
                 baseUri: baseUri,
                 externalUrlRewriter: resolvedUrl =>
                     localizedMap.TryGetValue(resolvedUrl, out string? localPath) ? localPath : null);
@@ -502,16 +494,21 @@ public sealed class WikiProbeService
         return (coreUrls, siteUrls);
     }
 
+    private sealed class CssFetchState
+    {
+        public HashSet<string> Visited { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public int TotalBytes { get; set; }
+        public int InlinedImports { get; set; }
+    }
+
     private async Task<string> FetchCssWithImportsAsync(
         string cssUrl,
         bool useTls,
         int depth,
-        HashSet<string> visited,
-        ref int totalBytes,
-        ref int inlinedImports,
+        CssFetchState state,
         CancellationToken cancellationToken)
     {
-        if (depth > MaxCssImportDepth || !visited.Add(cssUrl) || totalBytes >= MaxSiteCssTotalBytes)
+        if (depth > MaxCssImportDepth || !state.Visited.Add(cssUrl) || state.TotalBytes >= MaxSiteCssTotalBytes)
             return string.Empty;
 
         string? body = await TryFetchCssTextAsync(cssUrl, useTls, cancellationToken);
@@ -519,9 +516,9 @@ public sealed class WikiProbeService
             return string.Empty;
 
         int byteCount = System.Text.Encoding.UTF8.GetByteCount(body);
-        if (totalBytes + byteCount > MaxSiteCssTotalBytes)
+        if (state.TotalBytes + byteCount > MaxSiteCssTotalBytes)
             return string.Empty;
-        totalBytes += byteCount;
+        state.TotalBytes += byteCount;
 
         if (depth >= MaxCssImportDepth || !Uri.TryCreate(cssUrl, UriKind.Absolute, out var currentUri))
             return body;
@@ -537,14 +534,12 @@ public sealed class WikiProbeService
                 importUrl,
                 useTls,
                 depth + 1,
-                visited,
-                ref totalBytes,
-                ref inlinedImports,
+                state,
                 cancellationToken);
 
             if (!string.IsNullOrWhiteSpace(importedCss))
             {
-                inlinedImports++;
+                state.InlinedImports++;
                 sb.AppendLine(importedCss);
             }
         }

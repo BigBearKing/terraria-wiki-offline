@@ -132,6 +132,8 @@
     {
         var wikiFolder = Uri.EscapeDataString(AppState.ActiveWikiBook?.DataFolder ?? "default");
         var wikiZoom = Preferences.Default.Get("WikiZoom", 100);
+        // 每次重建 iframe URL（包括切换 WikiBook）都实时读取当前内容主题，避免沿用启动时缓存的旧 iframeTheme。
+        iframeTheme = ThemeService.GetIframeThemeState();
         // 内容基址由平台承载决定（Windows/Android = https://wiki.local，Apple = terrariawiki://wiki），
         // 详见 WikiVirtualHost.ContentBase。R4 之后没有本地 HTTP 端口可回退。
         return $"{WikiVirtualHost.ContentBase}/{wikiFolder}/?theme={iframeTheme}&isMobile={isMobile}&zoom={wikiZoom}&v={wikiFrameVersion}";
