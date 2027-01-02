@@ -1,0 +1,424 @@
+/* ============================================================
+ * 通用 MediaWiki 离线阅读壳 · 极简透明地基 (base.css)
+ * ------------------------------------------------------------
+ * 定位：只提供类似 skins.vector.styles.legacy 的最小结构地基与壳体保护，
+ *       不硬编码配色、边框装饰或多余留白，将视觉权完整交给清洗后的
+ *       /site-styles.css；若目标站点无 site-styles.css，后端自动以
+ *       fallback.css 作为 /site-styles.css 兜底。
+ *
+ * 优先级分层：generic-base < site-styles < generic-overrides
+ * ============================================================ */
+
+@layer generic-base, site-styles, generic-overrides;
+
+@layer generic-base {
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.6;
+    -webkit-text-size-adjust: 100%;
+    overflow-wrap: break-word;
+}
+
+/* 仅对外壳容器使用 border-box，正文与表格保持浏览器默认 content-box 以兼容 MediaWiki 模板 */
+.content-wrapper,
+#content.mw-body,
+#footer.mw-footer {
+    box-sizing: border-box;
+}
+
+/* 浏览器基础规范化（对齐 Vector Legacy） */
+hr {
+    box-sizing: content-box;
+    height: 0;
+    overflow: visible;
+}
+
+abbr[title] {
+    border-bottom: 1px dotted;
+    cursor: help;
+}
+
+@supports (text-decoration: underline dotted) {
+    abbr[title] {
+        border-bottom: 0;
+        text-decoration: underline dotted;
+    }
+}
+
+pre,
+code,
+tt,
+kbd,
+samp {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+sub,
+sup {
+    line-height: 1;
+}
+
+figure {
+    margin: 0;
+}
+
+/* 图片：表格/小图标容器内不设 max-width: 100%，避免破坏 table colspan 及 0fr Grid 列的固有宽度计算 */
+img {
+    border: 0;
+    vertical-align: middle;
+}
+
+img:not(table img):not(.icon img):not(.i img) {
+    max-width: 100%;
+    height: auto;
+}
+
+/* 顶部站点大 Logo 与卡片顶边装饰（仅在站点 CSS 定义对应变量时显现，无定义时零高度不占位） */
+#p-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: var(--layout-logo-height, 0px);
+    margin: 0;
+}
+
+#p-logo .mw-wiki-logo {
+    display: block;
+    width: var(--layout-logo-width, 0px);
+    height: var(--layout-logo-height, 0px);
+    background: none;
+}
+
+#mw-head-base {
+    width: 100%;
+    height: 0;
+    pointer-events: none;
+    position: relative;
+    z-index: 2;
+}
+
+/* 标准 MediaWiki Vector 主卡片默认内边距（站点在 @layer site-styles 中可自由覆盖） */
+#content.mw-body {
+    padding: 1.25em 1.5em 1.5em;
+}
+
+/* 主标题与链接最小语义 */
+#firstHeading {
+    margin: 0 0 4px;
+    padding-bottom: 4px;
+    font-size: 1.8em;
+    font-weight: normal;
+    line-height: 1.3;
+}
+
+.mw-selflink {
+    font-weight: bold;
+    color: inherit;
+    cursor: default;
+    text-decoration: none;
+}
+
+/* 标准 MediaWiki 消歧义与主条目提示：纯净缩进斜体 */
+.hatnote,
+.dablink,
+.relarticle,
+.mainarticle {
+    margin: 0 0 0.5em;
+    padding-left: 1.6em;
+    font-style: italic;
+}
+
+/* 标准 MediaWiki 浮动、对齐与清除 */
+.floatright,
+.tright,
+figure.mw-halign-right {
+    float: right;
+    clear: right;
+    margin: 0 0 0.5em 1.2em;
+}
+
+.floatleft,
+.tleft,
+figure.mw-halign-left {
+    float: left;
+    clear: left;
+    margin: 0 1.2em 0.5em 0;
+}
+
+.center {
+    width: 100%;
+    text-align: center;
+}
+
+.center * {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.clearfix::after {
+    content: "";
+    display: table;
+    clear: both;
+}
+
+/* 缩略图与画廊基本结构 */
+.thumbinner {
+    overflow: hidden;
+    text-align: center;
+}
+
+.thumbcaption {
+    text-align: left;
+    font-size: 0.9em;
+    line-height: 1.4;
+}
+
+ul.gallery {
+    margin: 4px 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    list-style: none;
+}
+
+li.gallerybox {
+    display: inline-block;
+    vertical-align: top;
+}
+
+.gallerybox video {
+    display: block;
+    margin: 0 auto;
+}
+
+/* 目录基本结构 */
+.toc,
+#toc {
+    display: table;
+    margin: 0.8em 0;
+    padding: 7px 12px;
+}
+
+.toc ul,
+#toc ul {
+    list-style: none;
+    margin: 0.3em 0;
+    padding: 0;
+}
+
+.toc ul ul,
+#toc ul ul {
+    margin: 0 0 0 1.6em;
+}
+
+.toctogglecheckbox {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.toctogglecheckbox:checked ~ ul {
+    display: none;
+}
+
+/* 水平列表与无装饰列表 */
+.plainlist ul,
+.plainlist ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.hlist dl,
+.hlist ol,
+.hlist ul {
+    margin: 0;
+    padding: 0;
+}
+
+.hlist dd,
+.hlist dt,
+.hlist li {
+    display: inline;
+    margin: 0;
+}
+
+.nowraplinks a,
+.nowrap {
+    white-space: nowrap;
+}
+
+/* 标准表格与 handy-scroll 宽表包裹容器 */
+.table-wide {
+    clear: both;
+    position: relative;
+    max-width: 100%;
+}
+
+.table-wide-inner {
+    overflow-x: auto;
+}
+
+.table-wide-inner > table {
+    margin: 0 !important;
+}
+
+table.wikitable {
+    border-collapse: collapse;
+    margin: 1em 0;
+}
+
+/* 交互组件纯显隐机制（不干预配色） */
+.tabber--live > .tabber__section > .tabber__panel {
+    display: none;
+}
+
+.tabber--live > .tabber__section > .tabber__panel--active {
+    display: block;
+}
+
+.mw-collapsible.mw-collapsed > .mw-collapsible-content {
+    display: none;
+}
+
+/* 音频播放按钮基础盒模型（使仅声明 background-image: url(Audio.svg) 的站点正常显形） */
+.sound .sound-title::after {
+    content: "";
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-left: 4px;
+    vertical-align: middle;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+}
+
+.sound .sound-title:empty::after {
+    margin-left: 0;
+}
+
+audio[style*=";height:100%"] {
+    height: revert !important;
+}
+
+/* 页脚最小结构 */
+#footer.mw-footer {
+    clear: both;
+    font-size: 0.86em;
+}
+
+#footer-info {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#footer-info li {
+    margin: 4px 0;
+}
+
+/* 移动端窄屏取消左右浮动挤压并收窄默认卡片内边距 */
+@media (max-width: 720px) {
+    #content.mw-body {
+        padding: 12px;
+    }
+
+    .tright,
+    .tleft,
+    .floatright,
+    .floatleft,
+    figure.mw-halign-right,
+    figure.mw-halign-left {
+        float: none;
+        margin: 10px auto;
+    }
+}
+
+} /* end @layer generic-base */
+
+@layer generic-overrides {
+    html,
+    body {
+        margin: 0;
+        padding: 0;
+    }
+
+    /* 外层居中容器：与官方站收起侧边栏宽度与三级响应边距对齐 */
+    .content-wrapper {
+        max-width: 2200px;
+        margin: 0 auto;
+        padding: 16px 24px 40px;
+    }
+
+    /* 顶部 Logo 流式居中（脱离原站 position: absolute 与 body Grid 依赖） */
+    #p-logo {
+        position: static;
+        margin-left: auto;
+        margin-right: auto;
+        margin-bottom: 12px;
+    }
+
+    /* 卡片顶边装饰条紧贴 #content 上沿，无站点变量时 height: 0 自动隐形 */
+    #mw-head-base {
+        display: block;
+        height: var(--theme-top-background-height, 0px);
+        margin-bottom: calc(-1 * var(--theme-top-background-height, 0px));
+    }
+
+    /* 主卡片与页脚整体衔接 */
+    #content.mw-body {
+        border-radius: var(--theme-widget-border-radius, 6px) var(--theme-widget-border-radius, 6px) 0 0;
+        box-shadow: var(--theme-widget-shadow, none);
+    }
+
+    #footer.mw-footer {
+        margin-top: 0;
+        padding: 14px var(--layout-padding-x, 24px);
+        background: var(--theme-background, transparent);
+        border-radius: 0 0 var(--theme-widget-border-radius, 6px) var(--theme-widget-border-radius, 6px);
+        box-shadow: var(--theme-inner-shadow, none), var(--theme-widget-shadow, none);
+    }
+
+    /* 三级响应外边距：≤1800px 收窄至 12px，≤900px 左右归 0 全宽贴边并去圆角 */
+    @media (max-width: 1800px) {
+        .content-wrapper {
+            padding: 12px 12px 32px;
+        }
+    }
+
+    @media (max-width: 900px) {
+        .content-wrapper {
+            padding: 10px 0 0;
+        }
+
+        #content.mw-body,
+        #footer.mw-footer {
+            border-radius: 0;
+            border-left: 0;
+            border-right: 0;
+        }
+    }
+
+    /* 防止站点 flex 卡片写死 flex-shrink: 0 + 大 flex-basis 在中窄屏冲出主卡片右边界 */
+    .mw-body-content .section > *,
+    .mw-body-content .infocard {
+        max-width: 100%;
+        min-width: 0;
+        flex-shrink: 1;
+    }
+
+    /* 离线无站点 JS 动态切列数时，中窄屏下让多栏列表（.mclist）按最小列宽自适应折列 */
+    @media (max-width: 1080px) {
+        .mw-body-content .mclist {
+            column-count: auto;
+            column-width: 165px;
+        }
+    }
+}

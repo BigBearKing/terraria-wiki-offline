@@ -843,14 +843,21 @@
             }
 
             /* 跳过视口外顶层块级内容（含 div/table/ul/ol/section）的样式计算、布局与绘制，
-               排除浮动元素（infobox/tright/floatright/thumb 等）以免影响文字环绕。 */
-            .mw-parser-output > div:not(.infobox):not(.tright):not(.floatright):not(.tleft):not(.floatleft):not(.thumb):not(.toc),
+               排除浮动元素（infobox/tright/floatright/thumb 等）及含 handy-scroll 的宽表容器
+               （content-visibility: auto 隐式创建 layout/paint containment，会截获 handy-scroll 的 position: fixed 使其无法吸底）。 */
+            .mw-parser-output > div:not(.infobox):not(.tright):not(.floatright):not(.tleft):not(.floatleft):not(.thumb):not(.toc):not(.table-wide):not(.crafting-tree),
             .mw-parser-output > table:not(.infobox),
             .mw-parser-output > ul,
             .mw-parser-output > ol,
             .mw-parser-output > section {
                 content-visibility: auto;
                 contain-intrinsic-size: auto 240px;
+            }
+
+            .mw-parser-output > div:has(handy-scroll),
+            .mw-parser-output > .table-wide,
+            .mw-parser-output > .crafting-tree {
+                content-visibility: visible !important;
             }
 
             /* 页内查找收集文本 / 恢复滚动位置期间临时放开当前可见槽位，防止漏掉屏外文本 */

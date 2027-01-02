@@ -12,19 +12,21 @@
     <script type="module" src="app.js"></script>
     <script type="module" src="/_common/viewer/viewer.min.js" defer></script>
     <link rel="stylesheet" href="/_common/viewer/viewer.min.css" />
-    <link rel="stylesheet" href="generic.css" />
+    <link rel="stylesheet" href="base.css" />
     <link rel="stylesheet" href="/site-styles.css" />
-    <link rel="stylesheet" href="theme/light.css" />
-    <link rel="stylesheet" href="theme/dark.css" />
 </head>
 
-<body class="content-size-expanded generic-mediawiki">
+<body class="content-size-expanded generic-mediawiki skin-vector skin-vector-legacy skin--responsive action-view">
     <div class="content-wrapper">
+        <div id="p-logo" role="banner">
+            <a class="mw-wiki-logo"></a>
+        </div>
+        <div id="mw-head-base" class="noprint"></div>
         <div id="content" class="mw-body" role="main">
             <div class="content-body">
                 <main id="main-content">
                     <a id="top"></a>
-                    <h1 id="firstHeading" class="firstHeading mw-first-heading" style="display: none;"></h1>
+                    <h1 id="firstHeading" class="firstHeading mw-first-heading"></h1>
                     <div id="bodyContent" class="vector-body">
                         <div id="contentSub"></div>
                         <div id="mw-content-text" class="mw-body-content"></div>

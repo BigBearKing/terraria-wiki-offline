@@ -47,15 +47,22 @@ public sealed class WikiProbeService
         "//div[@id='marker-for-new-portlet-link']|//span[@class='mw-editsection']|//comment()";
 
     private const int MaxLogoBytes = 512 * 1024;
+    private const int MaxSiteCssTotalBytes = 2 * 1024 * 1024;
+    private const int MaxCssImportDepth = 2;
+    private const int MaxCompanionAssets = 40;
+    private const int MaxCompanionAssetBytes = 4 * 1024 * 1024;
+    private const string SiteStyleModules =
+        "site.styles|mediawiki.page.gallery.styles|ext.cite.styles|ext.pygments";
+
     private static readonly Regex LangSegmentRegex = new(
         @"^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex UnsafeFolderCharsRegex = new(
         @"[^a-zA-Z0-9_-]+",
         RegexOptions.Compiled);
-    private static readonly Regex RemoteCssUrlRegex = new(
-        @"@import\s+(?:url\()?['""]?(?:https?:)?//[^;]+;?",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex UnsafeFileNameCharsRegex = new(
+        @"[^a-zA-Z0-9._-]+",
+        RegexOptions.Compiled);
 
     private static readonly HashSet<string> ReservedWikiGgHosts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -247,8 +254,9 @@ public sealed class WikiProbeService
     }
 
     /// <summary>
-    /// 拉取并缓存目标站点的 <c>site.styles</c> 样式表至 <c>{DataFolder}/site-styles.css</c>，
-    /// 供通用阅读器壳按需加载（失败仅记录日志，不阻断主流程）。
+    /// 拉取、递归展开同生态 <c>@import</c>、离线下载伴随静态图（背景/Logo/装饰/图标）并清洗目标站点的
+    /// <c>site.styles</c> 样式表，最终落盘至 <c>{DataFolder}/site-styles.css</c> 与 <c>{DataFolder}/site-assets/</c>。
+    /// 失败仅记录日志，不阻断主流程。
     /// </summary>
     public async Task<bool> FetchAndSaveSiteStylesAsync(WikiBook book, CancellationToken cancellationToken = default)
     {
@@ -258,23 +266,76 @@ public sealed class WikiProbeService
         if (!book.ApiBaseUrl.EndsWith("/api.php", StringComparison.OrdinalIgnoreCase))
             return false;
 
-        string loadUrl = book.ApiBaseUrl.Substring(0, book.ApiBaseUrl.Length - "/api.php".Length)
-            + "/load.php?modules=site.styles&only=styles";
+        string loadPrefix = book.ApiBaseUrl.Substring(0, book.ApiBaseUrl.Length - "/api.php".Length);
+        string loadUrl = $"{loadPrefix}/load.php?modules={Uri.EscapeDataString(SiteStyleModules)}&only=styles&skin=vector";
 
         try
         {
-            string css = await NetworkService.GetStringAsync(loadUrl, useTls: book.UseTls, cancellationToken: cancellationToken);
-            if (string.IsNullOrWhiteSpace(css))
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int totalBytes = 0;
+            int inlinedImports = 0;
+
+            string rawCss = await FetchCssWithImportsAsync(
+                loadUrl,
+                book.UseTls,
+                depth: 0,
+                visited,
+                ref totalBytes,
+                ref inlinedImports,
+                cancellationToken);
+
+            // 若多模块请求失败或返回空，降级为最小 site.styles 重试
+            if (string.IsNullOrWhiteSpace(rawCss))
+            {
+                string fallbackUrl = $"{loadPrefix}/load.php?modules=site.styles&only=styles&skin=vector";
+                visited.Clear();
+                totalBytes = 0;
+                inlinedImports = 0;
+                rawCss = await FetchCssWithImportsAsync(
+                    fallbackUrl,
+                    book.UseTls,
+                    depth: 0,
+                    visited,
+                    ref totalBytes,
+                    ref inlinedImports,
+                    cancellationToken);
+            }
+
+            if (string.IsNullOrWhiteSpace(rawCss))
                 return false;
 
-            // 移除外链 @import，确保完全离线加载不阻塞
-            css = RemoteCssUrlRegex.Replace(css, string.Empty);
+            var baseUri = new Uri(loadUrl);
+            var companionUrls = CssSanitizer.ExtractReferencedExternalUrls(rawCss, baseUri);
 
             string targetDir = Path.Combine(_storagePath.RootPath, book.DataFolder);
+            string assetsDir = Path.Combine(targetDir, "site-assets");
             Directory.CreateDirectory(targetDir);
+
+            var localizedMap = await DownloadCompanionAssetsAsync(
+                companionUrls,
+                assetsDir,
+                book.UseTls,
+                cancellationToken);
+
+            var sanitized = CssSanitizer.Sanitize(
+                rawCss,
+                wrapInLayer: true,
+                includeHeaderComment: true,
+                inlinedImports: inlinedImports,
+                baseUri: baseUri,
+                externalUrlRewriter: resolvedUrl =>
+                    localizedMap.TryGetValue(resolvedUrl, out string? localPath) ? localPath : null);
+
+            string finalCss = AppendFallbackLogoRuleIfNeeded(sanitized.Css, book.IconDataUrl);
             string cssPath = Path.Combine(targetDir, "site-styles.css");
-            await File.WriteAllTextAsync(cssPath, css, cancellationToken);
+            await File.WriteAllTextAsync(cssPath, finalCss, cancellationToken);
             WikiContentProvider.InvalidateCache();
+
+            var r = sanitized.Report;
+            _log.Info(
+                $"站点样式清洗完成：{book.Title}（{r.RawBytes / 1024.0:F1}KB → {r.CleanedBytes / 1024.0:F1}KB，" +
+                $"保留 {r.KeptRules}/{r.TotalRulesSeen} 条规则，离线化 {r.LocalizedAssetUrls} 处伴随图，" +
+                $"展开 {r.InlinedImports} 个 @import）");
             return true;
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
@@ -282,6 +343,207 @@ public sealed class WikiProbeService
             _log.Info($"获取站点样式表失败（将回退通用样式）：{book.Title} - {ex.Message}");
             return false;
         }
+    }
+
+    private async Task<string> FetchCssWithImportsAsync(
+        string cssUrl,
+        bool useTls,
+        int depth,
+        HashSet<string> visited,
+        ref int totalBytes,
+        ref int inlinedImports,
+        CancellationToken cancellationToken)
+    {
+        if (depth > MaxCssImportDepth || !visited.Add(cssUrl) || totalBytes >= MaxSiteCssTotalBytes)
+            return string.Empty;
+
+        string? body = await TryFetchCssTextAsync(cssUrl, useTls, cancellationToken);
+        if (string.IsNullOrWhiteSpace(body))
+            return string.Empty;
+
+        int byteCount = System.Text.Encoding.UTF8.GetByteCount(body);
+        if (totalBytes + byteCount > MaxSiteCssTotalBytes)
+            return string.Empty;
+        totalBytes += byteCount;
+
+        if (depth >= MaxCssImportDepth || !Uri.TryCreate(cssUrl, UriKind.Absolute, out var currentUri))
+            return body;
+
+        var safeImports = CssSanitizer.ExtractSafeImportUrls(body, currentUri);
+        if (safeImports.Count == 0)
+            return body;
+
+        var sb = new System.Text.StringBuilder(body.Length * 2);
+        foreach (string importUrl in safeImports)
+        {
+            string importedCss = await FetchCssWithImportsAsync(
+                importUrl,
+                useTls,
+                depth + 1,
+                visited,
+                ref totalBytes,
+                ref inlinedImports,
+                cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(importedCss))
+            {
+                inlinedImports++;
+                sb.AppendLine(importedCss);
+            }
+        }
+
+        // 先放被 @import 的上游主站样式，再放当前站点覆盖样式，保持原生层叠顺序
+        sb.AppendLine(body);
+        return sb.ToString();
+    }
+
+    private static async Task<string?> TryFetchCssTextAsync(
+        string cssUrl,
+        bool useTls,
+        CancellationToken cancellationToken)
+    {
+        foreach (bool tlsAttempt in useTls ? new[] { true } : new[] { false, true })
+        {
+            try
+            {
+                string text = await NetworkService.GetStringAsync(cssUrl, useTls: tlsAttempt, cancellationToken: cancellationToken);
+                if (IsLikelyCssContent(text))
+                    return text;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // 尝试下一种 TLS 模式
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsLikelyCssContent(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        string head = text.TrimStart();
+        // 防止把 Cloudflare 拦截页或 404 HTML 错误页落盘成 CSS
+        if (head.StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) ||
+            head.StartsWith("<html", StringComparison.OrdinalIgnoreCase) ||
+            head.StartsWith("<head", StringComparison.OrdinalIgnoreCase) ||
+            head.StartsWith("<body", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static async Task<Dictionary<string, string>> DownloadCompanionAssetsAsync(
+        List<string> urls,
+        string assetsDir,
+        bool useTls,
+        CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (urls.Count == 0)
+            return map;
+
+        Directory.CreateDirectory(assetsDir);
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int downloadedCount = 0;
+
+        foreach (string rawUrl in urls)
+        {
+            if (downloadedCount >= MaxCompanionAssets)
+                break;
+
+            if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            {
+                continue;
+            }
+
+            try
+            {
+                var resp = await NetworkService.GetBytesResponseAsync(rawUrl, useTls: useTls, cancellationToken: cancellationToken);
+                if (resp.Data is null || resp.Data.Length == 0 || resp.Data.Length > MaxCompanionAssetBytes)
+                    continue;
+
+                // 防止将 HTML 错误页存成图片
+                if (!string.IsNullOrWhiteSpace(resp.ContentType) &&
+                    resp.ContentType.Contains("text/html", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string fileName = BuildSafeAssetFileName(uri, usedNames);
+                string filePath = Path.Combine(assetsDir, fileName);
+                await File.WriteAllBytesAsync(filePath, resp.Data, cancellationToken);
+                map[rawUrl] = $"/site-assets/{fileName}";
+                downloadedCount++;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // 单张伴随图下载失败自动降级为 none，不阻断整体清洗
+            }
+        }
+
+        return map;
+    }
+
+    private static string BuildSafeAssetFileName(Uri uri, HashSet<string> usedNames)
+    {
+        string rawName = Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
+        if (string.IsNullOrWhiteSpace(rawName))
+            rawName = "asset.png";
+
+        string safe = UnsafeFileNameCharsRegex.Replace(rawName, "_").Trim('_');
+        if (string.IsNullOrWhiteSpace(safe))
+            safe = "asset.png";
+
+        string ext = Path.GetExtension(safe);
+        string stem = Path.GetFileNameWithoutExtension(safe);
+        if (stem.Length > 64)
+            stem = stem.Substring(0, 64);
+
+        string candidate = stem + ext;
+        int suffix = 2;
+        while (!usedNames.Add(candidate))
+        {
+            candidate = $"{stem}_{suffix++}{ext}";
+        }
+
+        return candidate;
+    }
+
+    private static string AppendFallbackLogoRuleIfNeeded(string sanitizedCss, string? iconDataUrl)
+    {
+        if (string.IsNullOrWhiteSpace(iconDataUrl) ||
+            !iconDataUrl.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            return sanitizedCss;
+        }
+
+        // 若站点 CSS 已自行定义 --theme-site-logo-image，则无需兜底
+        if (sanitizedCss.Contains("--theme-site-logo-image", StringComparison.OrdinalIgnoreCase))
+            return sanitizedCss;
+
+        // 将兜底规则注入 @layer site-styles 首行：既能填补默认 .mw-wiki-logo 缺图，又允许站点后续子主题规则覆盖
+        const string marker = "@layer site-styles {";
+        int idx = sanitizedCss.IndexOf(marker, StringComparison.Ordinal);
+        if (idx < 0)
+            return sanitizedCss;
+
+        string escapedUrl = iconDataUrl.Replace("\"", "%22");
+        string rule = $"\n.mw-wiki-logo{{background-image:url(\"{escapedUrl}\");background-position:center;background-repeat:no-repeat;background-size:contain}}";
+        return sanitizedCss.Insert(idx + marker.Length, rule);
     }
 
     private static (string BaseUrl, string LangPrefix, Uri OriginalUri) NormalizeWikiGgInput(string rawInput)

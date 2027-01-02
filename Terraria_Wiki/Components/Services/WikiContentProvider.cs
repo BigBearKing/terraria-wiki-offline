@@ -203,8 +203,42 @@ namespace Terraria_Wiki.Services
                     }
                 }
 
-                // 尚未拉取或该站点无需独立样式时返回空 CSS（200），避免浏览器控制台 404 噪音
+                // 目标站点尚未拉取或无原生样式时，自动回退至内置精装兜底样式 (fallback.css)，
+                // 与极简地基 base.css 完全隔离：有原站样式时绝不加载 fallback.css，杜绝样式打架。
+                const string fallbackCssAsset = GenericMediaWikiRoot + "/fallback.css";
+                if (await FileSystem.AppPackageFileExistsAsync(fallbackCssAsset))
+                {
+                    using var fbStream = await FileSystem.OpenAppPackageFileAsync(fallbackCssAsset);
+                    using var fbMs = new MemoryStream();
+                    await fbStream.CopyToAsync(fbMs);
+                    var fbBytes = fbMs.ToArray();
+                    return new WikiContentResponse(fbBytes, "text/css; charset=utf-8", ComputeETag(path, fbBytes), "no-cache");
+                }
+
                 return new WikiContentResponse(EmptySiteStylesBytes, "text/css; charset=utf-8", ComputeETag(path, EmptySiteStylesBytes), "no-cache");
+            }
+
+            // ==========================================
+            // 路由策略 1.6: 站点样式伴随静态图片 (/site-assets/...)
+            // ==========================================
+            if (path.StartsWith("/site-assets/", StringComparison.OrdinalIgnoreCase))
+            {
+                var safeName = Path.GetFileName(path.Substring("/site-assets/".Length));
+                if (!string.IsNullOrWhiteSpace(safeName))
+                {
+                    var dataFolder = App.AppStateManager?.ActiveWikiBook?.DataFolder;
+                    if (!string.IsNullOrWhiteSpace(dataFolder))
+                    {
+                        var localAssetPath = Path.Combine(_storagePath.RootPath, dataFolder, "site-assets", safeName);
+                        if (File.Exists(localAssetPath))
+                        {
+                            var assetBytes = await File.ReadAllBytesAsync(localAssetPath);
+                            return new WikiContentResponse(assetBytes, GetMimeType(safeName), ComputeETag(path, assetBytes), CacheControlFor(path));
+                        }
+                    }
+                }
+
+                return null;
             }
 
             // ==========================================
@@ -355,7 +389,7 @@ namespace Terraria_Wiki.Services
             // ★ 同上，改动 wiki-app-common.js（公共注入样式、右键菜单、缩放等）时把这里 +1。
             // 它同样在 /_common/ 下、按 immutable 缓存一年，不加 v= 的话真机上跑的还是旧脚本
             // （比如"关掉 iOS 文本自动放大"那段注入样式根本不会生效）。
-            const string commonVersion = "3";
+            const string commonVersion = "4";
 
             content = content.Replace("src=\"/_common/iframe-bridge.js\"", $"src=\"/_common/iframe-bridge.js?book={version}&v={bridgeVersion}\"")
                 .Replace("src=\"/_common/wiki-app-common.js\"", $"src=\"/_common/wiki-app-common.js?book={version}&v={commonVersion}\"")
@@ -368,6 +402,8 @@ namespace Terraria_Wiki.Services
                 .Replace("href=\"common.css\"", $"href=\"common.css?book={version}\"")
                 .Replace("href=\"Nunito.css\"", $"href=\"Nunito.css?book={version}\"")
                 .Replace("href=\"layout.css\"", $"href=\"layout.css?book={version}\"")
+                .Replace("href=\"base.css\"", $"href=\"base.css?book={version}\"")
+                .Replace("href=\"/site-styles.css\"", $"href=\"/site-styles.css?book={version}\"")
                 .Replace("href=\"theme/dark.css\"", $"href=\"theme/dark.css?book={version}\"")
                 .Replace("href=\"theme/light.css\"", $"href=\"theme/light.css?book={version}\"");
 
