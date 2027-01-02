@@ -383,3 +383,5 @@ Release/
 Terraria_Wiki/Local.props
 # 本地版本开发计划（不纳入版本管理）
 /docs/plan-0.5-wiki-dom-perf.md
+/docs/v0.5_plan.md
+
