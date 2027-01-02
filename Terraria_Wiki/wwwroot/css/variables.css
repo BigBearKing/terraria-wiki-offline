@@ -22,14 +22,62 @@
          （TopBar.razor.css 的 .topbar-title-without-actions），两处别再各写各的数字。 */
     --page-gutter: 16px;
     --page-gutter-right: 4px;
-    --bg-color: #ffffff;
-    --bg-color-secondary: #f6f6f6;
+    /* ===== Apple HIG 4 级表面与文本语义色阶（Light） =====
+       Level 0: #FFFFFF (systemBackground)        — 主画布 / 顶栏 / 激活标签
+       Level 1: #F2F2F7 (systemGray6)             — 侧栏 / 分组卡片 / 标签条
+       Level 2: #E5E5EA (systemGray5)             — 二级容器 / 嵌入块 / 强底色
+       Level 3: #D1D1D6 (systemGray4)             — 三级嵌套 / 强分隔控件底
+       Elevated: #FFFFFF + 柔和阴影               — 浮层 / 弹窗 / 下拉菜单 */
+    --surface-0: #ffffff;
+    --surface-1: #f2f2f7;
+    --surface-2: #e5e5ea;
+    --surface-3: #d1d1d6;
+    --bg-color: var(--surface-0);
+    --bg-color-secondary: var(--surface-1);
+    --bg-color-tertiary: var(--surface-2);
+    --bg-color-quaternary: var(--surface-3);
     --surface-elevated: #ffffff;
-    --popover-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-    --text-primary: #111827;
-    --text-secondary: #6b7280;
-    --hover-bg: #eeeeee;
-    --pressed-bg: #e3e3e3;
+    --popover-shadow: 0 8px 28px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(60, 60, 67, 0.12);
+
+    /* Apple HIG 4 级文本色（label → quaternaryLabel） */
+    --text-primary: #1d1d1f;
+    --text-secondary: rgba(60, 60, 67, 0.60);
+    --text-tertiary: rgba(60, 60, 67, 0.30);
+    --text-quaternary: rgba(60, 60, 67, 0.18);
+
+    /* Apple HIG 分隔线与半透明交互填充（tertiarySystemFill / secondarySystemFill） */
+    --separator-color: rgba(60, 60, 67, 0.22);
+    --separator-opaque: #c6c6c8;
+    --hover-bg: rgba(120, 120, 128, 0.12);
+    --pressed-bg: rgba(120, 120, 128, 0.20);
+
+    /* ===== Apple HIG 几何、间距、字号与动效 Token =====
+       同心圆角（Concentric Radius）：外层圆角 ≈ 内层圆角 + 内边距（例如 12px 浮层内边距 4px + 8px 菜单项） */
+    --radius-xs: 6px;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 9999px;
+
+    /* 4px / 8px 间距网格 */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+
+    /* 5 档固定字号阶梯 */
+    --font-size-page-title: 1.375rem; /* 22px */
+    --font-size-section: 1.0625rem;   /* 17px */
+    --font-size-body: 0.9375rem;      /* 15px */
+    --font-size-sub: 0.8125rem;       /* 13px */
+    --font-size-caption: 0.75rem;     /* 12px */
+
+    /* 动效曲线与时长 */
+    --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
+    --duration-fast: 150ms;
+    --duration-normal: 240ms;
     --red-primary: rgba(255, 56, 60, 1);
     --red-secondary: rgba(255, 56, 60, 0.6);
     --red-tertiary: rgba(255, 56, 60, 0.16);
@@ -89,14 +137,33 @@
 }
 
 html.dark-theme {
-    --bg-color: #131313;
-    --bg-color-secondary: #1e1f21;
-    --surface-elevated: #242629;
-    --popover-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    --text-primary: #f9fafb;
-    --text-secondary: #9ca3af;
-    --hover-bg: #1f2937;
-    --pressed-bg: #374151;
+    /* ===== Apple HIG 4 级表面与文本语义色阶（Dark / Elevated macOS-iPadOS 阶梯） =====
+       Level 0: #1C1C1E (systemGray6) — 主画布 / 顶栏 / 激活标签（与阅读正文底无缝对齐）
+       Level 1: #2C2C2E (systemGray5) — 侧栏 / 分组卡片 / 标签条
+       Level 2: #3A3A3C (systemGray4) — 浮层 / 弹窗 / 二级嵌套表面
+       Level 3: #48484A (systemGray3) — 浮层内控件 / 三级嵌套表面 */
+    --surface-0: #1c1c1e;
+    --surface-1: #2c2c2e;
+    --surface-2: #3a3a3c;
+    --surface-3: #48484a;
+    --bg-color: var(--surface-0);
+    --bg-color-secondary: var(--surface-1);
+    --bg-color-tertiary: var(--surface-2);
+    --bg-color-quaternary: var(--surface-3);
+    --surface-elevated: var(--surface-2);
+    --popover-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), inset 0 0.5px 0 rgba(255, 255, 255, 0.10);
+
+    /* Apple HIG 4 级文本色（label → quaternaryLabel） */
+    --text-primary: #f5f5f7;
+    --text-secondary: rgba(235, 235, 245, 0.60);
+    --text-tertiary: rgba(235, 235, 245, 0.30);
+    --text-quaternary: rgba(235, 235, 245, 0.18);
+
+    /* Apple HIG 分隔线与半透明交互填充（tertiarySystemFill / secondarySystemFill） */
+    --separator-color: rgba(84, 84, 88, 0.65);
+    --separator-opaque: #38383a;
+    --hover-bg: rgba(120, 120, 128, 0.24);
+    --pressed-bg: rgba(120, 120, 128, 0.36);
     --red-primary: rgba(255, 66, 69, 1);
     --red-secondary: rgba(255, 66, 69, 0.6);
     --red-tertiary: rgba(255, 66, 69, 0.16);

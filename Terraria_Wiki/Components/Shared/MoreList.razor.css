@@ -8,7 +8,7 @@
     width: min(320px, calc(100vw - 32px));
     max-height: 50vh;
     background: var(--surface-elevated);
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     box-shadow: var(--popover-shadow);
     overflow: hidden;
     transform-origin: top right;
@@ -20,9 +20,9 @@
     transform: scale(0.94) translateY(-8px);
     pointer-events: none;
     transition:
-        opacity 0.18s ease,
-        transform 0.18s ease,
-        visibility 0s linear 0.18s;
+        opacity var(--duration-fast) var(--ease-apple),
+        transform var(--duration-fast) var(--ease-apple),
+        visibility 0s linear var(--duration-fast);
 }
 
 .more-list.show {
@@ -125,8 +125,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 10px 16px 8px 18px;
-    border-top: 1px solid var(--hover-bg);
-    border-bottom: 1px solid var(--hover-bg);
+    border-top: 1px solid var(--separator-color);
+    border-bottom: 1px solid var(--separator-color);
     flex-shrink: 0;
 }
 

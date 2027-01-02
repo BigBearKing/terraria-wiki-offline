@@ -8,7 +8,7 @@
     justify-content: center;
     gap: var(--ab-gap, 8px);
     padding: var(--ab-pad, 6px 12px);
-    border-radius: var(--ab-radius, 8px);
+    border-radius: var(--ab-radius, var(--radius-sm));
     font-size: var(--ab-fs, 0.9rem);
     font-weight: var(--ab-fw, 400);
     white-space: nowrap;
@@ -17,12 +17,12 @@
 }
 
 /* --- 几何 --- */
-.ab--small       { --ab-pad: 6px 12px; --ab-radius: 8px;  --ab-fs: 0.9rem; }
-.ab--pill        { --ab-pad: 6px 16px; --ab-radius: 99px; --ab-fs: 0.85rem; --ab-fw: 500; }
-.ab--pilloutline { --ab-pad: 4px 12px; --ab-radius: 99px; --ab-fs: 0.8rem;
-                   border: 1px solid var(--text-secondary); }
-.ab--large       { --ab-pad: 12px;     --ab-radius: 12px; --ab-fs: 1rem;    --ab-fw: 500;
-                   transition: filter 0.2s, transform 0.2s; }
+.ab--small       { --ab-pad: 6px 12px; --ab-radius: var(--radius-sm);   --ab-fs: 0.9rem; }
+.ab--pill        { --ab-pad: 6px 16px; --ab-radius: var(--radius-pill); --ab-fs: 0.85rem; --ab-fw: 500; }
+.ab--pilloutline { --ab-pad: 4px 12px; --ab-radius: var(--radius-pill); --ab-fs: 0.8rem;
+                   border: 1px solid var(--separator-color); }
+.ab--large       { --ab-pad: 12px;     --ab-radius: var(--radius-md);   --ab-fs: 1rem;    --ab-fw: 500;
+                   transition: filter var(--duration-fast) var(--ease-apple), transform var(--duration-fast) var(--ease-apple); }
 .ab--text        { --ab-pad: 0;        --ab-radius: 0;    --ab-fs: 0.8rem;  --ab-fw: 500; }
 .ab--full        { width: 100%; }
 

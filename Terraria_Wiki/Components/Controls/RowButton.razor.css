@@ -10,7 +10,7 @@
     width: 100%;
     min-width: 0;
     padding: var(--rb-pad, 12px);
-    border-radius: var(--rb-radius, 12px);
+    border-radius: var(--rb-radius, var(--radius-md));
     --btn-bg: transparent;
     --btn-fg: var(--text-primary);
 }
@@ -24,15 +24,15 @@
 /* --- 形态 --- */
 /* 卡片：带底色，悬停由共享规则刷成 --hover-bg（与迁移前一致） */
 .rb--card {
-    --rb-pad: 16px;
-    --rb-radius: 16px;
+    --rb-pad: var(--space-4);
+    --rb-radius: var(--radius-lg);
     --btn-bg: var(--bg-color-secondary);
 }
 
 /* 行：无底色，悬停才出现底色 */
 .rb--row {
-    --rb-pad: 12px;
-    --rb-radius: 12px;
+    --rb-pad: var(--space-3);
+    --rb-radius: var(--radius-md);
 }
 
 .rb--justify-space-between {

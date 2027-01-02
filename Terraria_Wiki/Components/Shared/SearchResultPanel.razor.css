@@ -11,7 +11,7 @@
     overflow-x: hidden;
     background: var(--surface-elevated);
     box-shadow: var(--popover-shadow);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     z-index: var(--z-search-panel); /* 必须比遮罩层高 */
 }
 

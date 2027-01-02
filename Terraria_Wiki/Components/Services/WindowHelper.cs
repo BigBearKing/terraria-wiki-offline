@@ -867,11 +867,12 @@ public static partial class WindowHelper
 #if WINDOWS
         if (_nativeWindow?.AppWindow?.TitleBar is not { } titleBar) return;
 
-        var bg = isDark ? Windows.UI.Color.FromArgb(255, 19, 19, 19) : Windows.UI.Color.FromArgb(255, 255, 255, 255);
-        var fg = isDark ? Windows.UI.Color.FromArgb(255, 249, 250, 251) : Windows.UI.Color.FromArgb(255, 17, 24, 39);
-        var hoverBg = isDark ? Windows.UI.Color.FromArgb(255, 31, 41, 55) : Windows.UI.Color.FromArgb(255, 238, 238, 238);
-        var pressedBg = isDark ? Windows.UI.Color.FromArgb(255, 55, 65, 81) : Windows.UI.Color.FromArgb(255, 227, 227, 227);
-        var inactiveFg = isDark ? Windows.UI.Color.FromArgb(255, 156, 163, 175) : Windows.UI.Color.FromArgb(255, 107, 114, 128);
+        // 对齐 Apple HIG 色阶（Light: #FFFFFF/#1D1D1F/#E5E5EA/#D1D1D6；Dark: #1C1C1E/#F5F5F7/#3A3A3C/#48484A）
+        var bg = isDark ? Windows.UI.Color.FromArgb(255, 28, 28, 30) : Windows.UI.Color.FromArgb(255, 255, 255, 255);
+        var fg = isDark ? Windows.UI.Color.FromArgb(255, 245, 245, 247) : Windows.UI.Color.FromArgb(255, 29, 29, 31);
+        var hoverBg = isDark ? Windows.UI.Color.FromArgb(255, 58, 58, 60) : Windows.UI.Color.FromArgb(255, 229, 229, 234);
+        var pressedBg = isDark ? Windows.UI.Color.FromArgb(255, 72, 72, 74) : Windows.UI.Color.FromArgb(255, 209, 209, 214);
+        var inactiveFg = Windows.UI.Color.FromArgb(255, 142, 142, 147);
         var transparent = Windows.UI.Color.FromArgb(0, 0, 0, 0);
 
         titleBar.BackgroundColor = bg;

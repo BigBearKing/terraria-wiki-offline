@@ -32,7 +32,7 @@
     height: 50vh;
     background: var(--surface-elevated);
     box-shadow: var(--popover-shadow);
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     z-index: var(--z-log-panel);
 }
 
@@ -43,7 +43,7 @@
 .drag-handle {
     width: 40px;
     height: 4px;
-    background: #ccc;
+    background: var(--separator-color);
     border-radius: 3px;
     align-self: center;
 }

@@ -9,7 +9,7 @@
     position: relative;
     width: 100%;
     min-height: 260px;
-    border: 2px dashed rgba(128, 128, 128, 0.45);
+    border: 2px dashed var(--separator-color);
     border-radius: 16px;
     background-color: var(--bg-color-secondary);
     display: flex;

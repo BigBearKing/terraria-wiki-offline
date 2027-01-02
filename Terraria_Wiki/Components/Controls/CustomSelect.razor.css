@@ -20,7 +20,7 @@
     min-width: 0;
     min-height: 38px;
     padding: 8px 32px 8px 16px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     font-size: 0.9rem;
     --btn-bg: var(--bg-color);
     --btn-fg: var(--text-primary);
@@ -66,7 +66,7 @@
     padding: 4px;
     overflow-y: auto;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     background-color: var(--surface-elevated);
     box-shadow: var(--popover-shadow);
     gap: 4px;
@@ -75,7 +75,7 @@
 .custom-select-option {
     width: 100%;
     padding: 9px 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     font-size: 0.9rem;
     --btn-fg: var(--text-primary);
 }

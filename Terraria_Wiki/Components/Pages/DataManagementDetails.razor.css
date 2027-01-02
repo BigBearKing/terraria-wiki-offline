@@ -33,7 +33,7 @@
 }
 
 .download-progress-fill.failed {
-    background-color: #d9534f;
+    background-color: var(--red-primary);
 }
 
 @keyframes download-progress-indeterminate {
@@ -177,7 +177,7 @@
     min-width: 176px;
     padding: 6px;
     border: none;
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     background-color: var(--surface-elevated);
     box-shadow: var(--popover-shadow);
     z-index: var(--z-header-menu);
@@ -188,7 +188,7 @@
     transform: translateY(-6px) scale(0.96);
     transform-origin: top right;
     pointer-events: none;
-    transition: opacity 0.16s ease, transform 0.16s ease;
+    transition: opacity var(--duration-fast) var(--ease-apple), transform var(--duration-fast) var(--ease-apple);
 }
 
 .header-more-menu.show {
@@ -201,7 +201,7 @@
     width: 100%;
     text-align: left;
     padding: 9px 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     border: none;
     background: transparent;
     color: var(--text-primary);
@@ -227,22 +227,22 @@
     left: 50%;
     transform: translate(-50%, -48%) scale(0.96);
     width: min(340px, calc(100vw - 32px));
-    padding: 18px;
+    padding: var(--space-5);
     border: none;
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     background-color: var(--surface-elevated);
     box-shadow: var(--popover-shadow);
     z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
     transition:
-        opacity 0.18s ease,
-        transform 0.18s ease,
-        visibility 0s linear 0.18s;
+        opacity var(--duration-fast) var(--ease-apple),
+        transform var(--duration-fast) var(--ease-apple),
+        visibility 0s linear var(--duration-fast);
 }
 
 .speed-modal.show {
@@ -251,8 +251,8 @@
     transform: translate(-50%, -50%) scale(1);
     pointer-events: auto;
     transition:
-        opacity 0.18s ease,
-        transform 0.18s ease,
+        opacity var(--duration-fast) var(--ease-apple),
+        transform var(--duration-fast) var(--ease-apple),
         visibility 0s linear 0s;
 }
 
@@ -289,9 +289,9 @@
     gap: 8px;
     padding: 0 12px;
     height: 38px;
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     background-color: var(--bg-color-secondary);
-    transition: box-shadow 0.15s ease;
+    transition: box-shadow var(--duration-fast) var(--ease-apple);
 }
 
 .speed-input-row:focus-within {

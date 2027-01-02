@@ -9,16 +9,16 @@
     bottom: var(--toast-bottom, 20px);
     transform: translateX(-50%) translateY(6px);
     padding: 6px 14px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(0, 0, 0, 0.78);
     color: #ffffff;
-    font-size: 0.8rem;
+    font-size: var(--font-size-caption);
     /* 数字用等宽，百分比连点时宽度不跳 */
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.18s ease, transform 0.18s ease;
+    transition: opacity var(--duration-fast) var(--ease-apple), transform var(--duration-fast) var(--ease-apple);
     z-index: 2;
 }
 
@@ -28,6 +28,6 @@
 }
 
 html.dark-theme .toast {
-    background: rgba(255, 255, 255, 0.92);
-    color: #111827;
+    background: rgba(245, 245, 247, 0.94);
+    color: #1d1d1f;
 }

@@ -13,7 +13,7 @@
     gap: 0;
     padding: 0;
     background: var(--bg-color-secondary);
-    border-bottom: 1px solid var(--hover-bg);
+    border-bottom: 1px solid var(--separator-color);
     user-select: none;
     cursor: default;
 }
@@ -62,12 +62,12 @@
     border-radius: 9999px;
     border: 1px solid transparent;
     color: var(--text-primary);
-    background-color: var(--hover-bg);
+    background-color: var(--surface-elevated);
     outline: none;
     font-size: 0.9rem;
     line-height: 1.2;
     transition: border-color 0.2s;
-    box-shadow: 0 -2px 12px 2px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--popover-shadow);
 }
 
 .floating-bar .search-input:focus {
@@ -103,7 +103,7 @@
     overflow-y: auto;
     background: var(--surface-elevated);
     box-shadow: var(--popover-shadow);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     z-index: var(--z-search-panel);
 }
 
