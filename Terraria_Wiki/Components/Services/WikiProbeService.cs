@@ -49,10 +49,17 @@ public sealed class WikiProbeService
     private const int MaxLogoBytes = 512 * 1024;
     private const int MaxSiteCssTotalBytes = 2 * 1024 * 1024;
     private const int MaxCssImportDepth = 2;
-    private const int MaxCompanionAssets = 40;
+    private const int MaxCompanionAssets = 60;
     private const int MaxCompanionAssetBytes = 4 * 1024 * 1024;
-    private const string SiteStyleModules =
-        "site.styles|mediawiki.page.gallery.styles|ext.cite.styles|ext.pygments";
+    /// <summary>
+    /// 第一段：原站 MediaWiki 核心皮肤 + 常用扩展模块（对应原站 HTML &lt;head&gt; 中的 vector.css）。
+    /// MediaWiki load.php 对未安装的模块会静默跳过，不会报错。
+    /// 必须独立于 site.styles 先加载，否则 load.php 单次请求内按字母序打包会导致 skins.* 覆盖 site.styles。
+    /// </summary>
+    private const string CoreAndExtensionStyleModules =
+        "skins.vector.styles.legacy|mediawiki.page.gallery.styles|ext.cite.styles|ext.pygments|ext.tabberNeue.styles|ext.portableInfobox.styles|ext.gadget.sound-styles";
+    /// <summary>第二段：站点自定义样式（对应原站 common.css / MediaWiki:Common.css + Vector.css）。</summary>
+    private const string SiteCustomStyleModules = "site.styles";
 
     private static readonly Regex LangSegmentRegex = new(
         @"^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$",
@@ -254,8 +261,11 @@ public sealed class WikiProbeService
     }
 
     /// <summary>
-    /// 拉取、递归展开同生态 <c>@import</c>、离线下载伴随静态图（背景/Logo/装饰/图标）并清洗目标站点的
-    /// <c>site.styles</c> 样式表，最终落盘至 <c>{DataFolder}/site-styles.css</c> 与 <c>{DataFolder}/site-assets/</c>。
+    /// 按原站原生加载顺序拉取两段样式表：
+    /// 1) 第一段：优先解析首页 &lt;head&gt; 实际声明的非 site.styles 皮肤/扩展样式（失败则回退标准 Vector+扩展模块组合）；
+    /// 2) 第二段：拉取 site.styles 并递归展开同生态 &lt;c&gt;@import&lt;/c&gt;；
+    /// 合并后统一离线化伴随图并过一次 <see cref="CssSanitizer"/>，落盘至
+    /// <c>{DataFolder}/site-styles.css</c> 与 <c>{DataFolder}/site-assets/</c>。
     /// 失败仅记录日志，不阻断主流程。
     /// </summary>
     public async Task<bool> FetchAndSaveSiteStylesAsync(WikiBook book, CancellationToken cancellationToken = default)
@@ -267,44 +277,90 @@ public sealed class WikiProbeService
             return false;
 
         string loadPrefix = book.ApiBaseUrl.Substring(0, book.ApiBaseUrl.Length - "/api.php".Length);
-        string loadUrl = $"{loadPrefix}/load.php?modules={Uri.EscapeDataString(SiteStyleModules)}&only=styles&skin=vector";
+        string coreFallbackUrl = $"{loadPrefix}/load.php?modules={Uri.EscapeDataString(CoreAndExtensionStyleModules)}&only=styles&skin=vector";
+        string siteStylesUrl = $"{loadPrefix}/load.php?modules={SiteCustomStyleModules}&only=styles&skin=vector";
 
         try
         {
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int totalBytes = 0;
             int inlinedImports = 0;
+            var merged = new System.Text.StringBuilder(128 * 1024);
 
-            string rawCss = await FetchCssWithImportsAsync(
-                loadUrl,
-                book.UseTls,
-                depth: 0,
-                visited,
-                ref totalBytes,
-                ref inlinedImports,
-                cancellationToken);
+            // 第一段：优先按目标站首页 <head> 声明的真实样式链接拉取核心皮肤与扩展模块
+            var (discoveredCoreUrls, discoveredSiteUrls) =
+                await TryDiscoverHomepageStylesheetsAsync(book, loadPrefix, cancellationToken);
 
-            // 若多模块请求失败或返回空，降级为最小 site.styles 重试
-            if (string.IsNullOrWhiteSpace(rawCss))
+            if (discoveredCoreUrls.Count > 0)
             {
-                string fallbackUrl = $"{loadPrefix}/load.php?modules=site.styles&only=styles&skin=vector";
-                visited.Clear();
-                totalBytes = 0;
-                inlinedImports = 0;
-                rawCss = await FetchCssWithImportsAsync(
-                    fallbackUrl,
+                foreach (string coreUrl in discoveredCoreUrls)
+                {
+                    string css = await FetchCssWithImportsAsync(
+                        coreUrl,
+                        book.UseTls,
+                        depth: 0,
+                        visited,
+                        ref totalBytes,
+                        ref inlinedImports,
+                        cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(css))
+                        merged.AppendLine(css);
+                }
+            }
+            else
+            {
+                string coreCss = await FetchCssWithImportsAsync(
+                    coreFallbackUrl,
                     book.UseTls,
                     depth: 0,
                     visited,
                     ref totalBytes,
                     ref inlinedImports,
                     cancellationToken);
+                if (!string.IsNullOrWhiteSpace(coreCss))
+                    merged.AppendLine(coreCss);
             }
 
+            // 第二段：后加载 site.styles（及其 @import 链），保持与原站一致的原生层叠顺序
+            bool loadedAnySiteStyles = false;
+            var siteTargets = discoveredSiteUrls.Count > 0 ? discoveredSiteUrls : [siteStylesUrl];
+            foreach (string sUrl in siteTargets)
+            {
+                string siteCss = await FetchCssWithImportsAsync(
+                    sUrl,
+                    book.UseTls,
+                    depth: 0,
+                    visited,
+                    ref totalBytes,
+                    ref inlinedImports,
+                    cancellationToken);
+                if (!string.IsNullOrWhiteSpace(siteCss))
+                {
+                    merged.AppendLine(siteCss);
+                    loadedAnySiteStyles = true;
+                }
+            }
+
+            // 若首页发现的 siteUrl 失败，保底再拉一次标准 site.styles
+            if (!loadedAnySiteStyles && discoveredSiteUrls.Count > 0)
+            {
+                string siteCss = await FetchCssWithImportsAsync(
+                    siteStylesUrl,
+                    book.UseTls,
+                    depth: 0,
+                    visited,
+                    ref totalBytes,
+                    ref inlinedImports,
+                    cancellationToken);
+                if (!string.IsNullOrWhiteSpace(siteCss))
+                    merged.AppendLine(siteCss);
+            }
+
+            string rawCss = merged.ToString();
             if (string.IsNullOrWhiteSpace(rawCss))
                 return false;
 
-            var baseUri = new Uri(loadUrl);
+            var baseUri = new Uri(siteStylesUrl);
             var companionUrls = CssSanitizer.ExtractReferencedExternalUrls(rawCss, baseUri);
 
             string targetDir = Path.Combine(_storagePath.RootPath, book.DataFolder);
@@ -343,6 +399,107 @@ public sealed class WikiProbeService
             _log.Info($"获取站点样式表失败（将回退通用样式）：{book.Title} - {ex.Message}");
             return false;
         }
+    }
+
+    /// <summary>
+    /// 尝试抓取站点首页 HTML 并从 &lt;head&gt; 提取原站实际加载的 load.php 样式链接，
+    /// 拆分为「前置核心皮肤/扩展」与「后置 site.styles」两组以保持原生层叠顺序。
+    /// 若首页受风控或不可达则返回空列表，由上层自动回退标准模块组合。
+    /// </summary>
+    private static async Task<(List<string> CoreUrls, List<string> SiteUrls)> TryDiscoverHomepageStylesheetsAsync(
+        WikiBook book,
+        string loadPrefix,
+        CancellationToken cancellationToken)
+    {
+        var coreUrls = new List<string>();
+        var siteUrls = new List<string>();
+
+        if (!Uri.TryCreate(loadPrefix + "/", UriKind.Absolute, out var prefixUri))
+            return (coreUrls, siteUrls);
+
+        string homeUrl;
+        if (!string.IsNullOrWhiteSpace(book.BaseUrl) &&
+            !string.IsNullOrWhiteSpace(book.ArticlePath) &&
+            book.ArticlePath.Contains("$1", StringComparison.Ordinal) &&
+            !string.IsNullOrWhiteSpace(book.DefaultPageTitle))
+        {
+            string encodedTitle = Uri.EscapeDataString(book.DefaultPageTitle.Replace(' ', '_')).Replace("%2F", "/");
+            string rel = book.ArticlePath.Replace("$1", encodedTitle, StringComparison.Ordinal);
+            homeUrl = rel.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                      rel.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? rel
+                : book.BaseUrl.TrimEnd('/') + (rel.StartsWith('/') ? rel : "/" + rel);
+        }
+        else
+        {
+            homeUrl = loadPrefix.TrimEnd('/') + "/wiki/";
+        }
+
+        string? html = null;
+        try
+        {
+            html = await NetworkService.GetStringAsync(homeUrl, useTls: book.UseTls, cancellationToken: cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return (coreUrls, siteUrls);
+        }
+
+        if (string.IsNullOrWhiteSpace(html) ||
+            !html.Contains("load.php", StringComparison.OrdinalIgnoreCase) ||
+            !Uri.TryCreate(homeUrl, UriKind.Absolute, out var homeUri))
+        {
+            return (coreUrls, siteUrls);
+        }
+
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+        var links = doc.DocumentNode.SelectNodes("//head//link[@rel='stylesheet'][@href]");
+        if (links is null)
+            return (coreUrls, siteUrls);
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var link in links)
+        {
+            string media = link.GetAttributeValue("media", string.Empty);
+            if (media.Contains("print", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string rawHref = HtmlEntity.DeEntitize(link.GetAttributeValue("href", string.Empty)).Trim();
+            if (string.IsNullOrWhiteSpace(rawHref))
+                continue;
+
+            if (!Uri.TryCreate(homeUri, rawHref, out var resolved))
+                continue;
+
+            if (!string.Equals(resolved.Host, prefixUri.Host, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!resolved.AbsolutePath.EndsWith("/load.php", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!resolved.Query.Contains("only=styles", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string absUrl = resolved.AbsoluteUri;
+            if (!seen.Add(absUrl))
+                continue;
+
+            bool isSiteStyles = resolved.Query.Contains("modules=site.styles", StringComparison.OrdinalIgnoreCase) &&
+                                !resolved.Query.Contains("%7C", StringComparison.OrdinalIgnoreCase) &&
+                                !resolved.Query.Contains('|');
+
+            if (isSiteStyles)
+                siteUrls.Add(absUrl);
+            else
+                coreUrls.Add(absUrl);
+        }
+
+        return (coreUrls, siteUrls);
     }
 
     private async Task<string> FetchCssWithImportsAsync(

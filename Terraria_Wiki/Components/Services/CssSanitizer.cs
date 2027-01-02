@@ -111,46 +111,79 @@ public static class CssSanitizer
         )
     ];
 
-    // 仅作用于根容器自身的选择器（允许 body > .content-wrapper、#p-logo、#mw-head-base、#footer 等外壳链，零回溯）
-    private const string RootSelectorToken =
-        @"(?::root|html|body|#content|\.mw-body|#bodyContent|#mw-content-text|\.content-wrapper|\.content-body|#p-logo|#mw-head-base|#footer|\.mw-footer|main)(?:[.#\[][^\s>+~]*|:[a-zA-Z0-9_-]+(?:\([^)]*\))?)*";
+    // 仅作用于 index.html 静态外壳容器自身的选择器（支持 div#p-logo、footer#footer 等带标签前缀的写法，且不吞掉 ::before/::after 伪元素）
+    private const string ShellNodeToken =
+        @"(?::root|html|body|main|(?:[a-zA-Z]+)?(?:#content|\.mw-body|#bodyContent|\.vector-body|#mw-content-text|\.content-wrapper|\.content-body|#main-content|#p-logo|#mw-head-base|#footer|\.mw-footer|#footer-info))(?:[.#\[][^\s>+~:]*|:(?!:)[a-zA-Z0-9_-]+(?:\([^)]*\))?)*";
 
     private static readonly Regex RootContainerSelectorRegex = new(
-        $@"^{RootSelectorToken}(?:(?:\s*>\s*|\s+){RootSelectorToken})*$",
+        $@"^{ShellNodeToken}(?:(?:\s*>\s*|\s+){ShellNodeToken})*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // #p-logo / #mw-head-base 需要保留 width / height（Logo 尺寸与草皮高度），只剥离 grid 与绝对定位
-    private static readonly Regex LogoOrBannerSelectorRegex = new(
-        @"(?:#p-logo|#mw-head-base)\b",
+    // 命中 #p-logo 本身或其内部 Logo 链接（如 #p-logo、div#p-logo、#p-logo a、#p-logo .mw-wiki-logo）
+    private static readonly Regex LogoSlotSelectorRegex = new(
+        $@"^(?:{ShellNodeToken}(?:\s*>\s*|\s+))?(?:[a-zA-Z]+)?#p-logo(?:[.#\[][^\s>+~:]*|:(?!:)[a-zA-Z0-9_-]+(?:\([^)]*\))?)*(?:(?:\s*>\s*|\s+)(?:a(?:\.[a-zA-Z0-9_-]+)*|\.mw-wiki-logo)(?:[.#\[][^\s>+~:]*|:(?!:)[a-zA-Z0-9_-]+(?:\([^)]*\))?)*)?$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // 仅 :root 选择器（全部保留变量定义，不做根布局剔除）
+    // 命中 #mw-head-base 顶边装饰槽位
+    private static readonly Regex HeadBaseSelectorRegex = new(
+        $@"^(?:{ShellNodeToken}(?:\s*>\s*|\s+))?(?:[a-zA-Z]+)?#mw-head-base(?:[.#\[][^\s>+~:]*|:(?!:)[a-zA-Z0-9_-]+(?:\([^)]*\))?)*$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    // 仅 :root 选择器（全部保留变量定义，不做外壳白名单裁剪）
     private static readonly Regex PureRootPseudoRegex = new(
         @"^:root(?:\.[a-zA-Z0-9_-]+|\[[^\]]+\])*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // 根容器上需要剥离的布局/外壳属性（保留 --* 变量、颜色以及 #content 的 padding/border/圆角卡片样式）
-    private static readonly HashSet<string> RootBlockedProperties = new(StringComparer.OrdinalIgnoreCase)
+    // ==================================================================
+    // 静态外壳元素严格视觉白名单（替代脆弱黑名单）：
+    // index.html 中的静态外壳节点（html/body/.content-wrapper/#p-logo/
+    // #mw-head-base/#content/#footer）只允许抓取 CSS 涂色/换肤/字体/边框，
+    // 任何定位、边距、Grid/Flex、transform、显隐等布局属性默认全部拦截，
+    // 彻底杜绝未知皮肤干扰外壳结构。
+    // ==================================================================
+    private static readonly HashSet<string> ShellContainerAllowedProperties = new(StringComparer.OrdinalIgnoreCase)
     {
-        "grid", "grid-template", "grid-template-columns", "grid-template-rows", "grid-template-areas",
-        "grid-column", "grid-column-start", "grid-column-end",
-        "grid-row", "grid-row-start", "grid-row-end",
-        "grid-area", "grid-auto-columns", "grid-auto-rows", "grid-auto-flow", "grid-gap",
-        "gap", "row-gap", "column-gap",
-        "margin", "margin-top", "margin-right", "margin-bottom", "margin-left", "margin-inline", "margin-inline-start", "margin-inline-end",
-        "width", "min-width", "max-width", "height", "min-height", "max-height",
-        "top", "right", "bottom", "left",
-        "overflow", "overflow-x", "overflow-y",
-        "scroll-padding-top"
+        "background", "background-color", "background-image", "background-position",
+        "background-position-x", "background-position-y", "background-size",
+        "background-repeat", "background-attachment", "background-clip",
+        "background-origin", "background-blend-mode",
+        "color", "color-scheme", "accent-color", "caret-color", "scrollbar-color",
+        "font", "font-family", "font-size", "font-weight", "font-style",
+        "font-variant", "font-variant-ligatures", "font-variant-numeric",
+        "font-feature-settings", "line-height", "letter-spacing", "word-spacing",
+        "text-rendering", "direction",
+        "border", "border-width", "border-style", "border-color", "border-radius",
+        "border-top", "border-top-width", "border-top-style", "border-top-color",
+        "border-right", "border-right-width", "border-right-style", "border-right-color",
+        "border-bottom", "border-bottom-width", "border-bottom-style", "border-bottom-color",
+        "border-left", "border-left-width", "border-left-style", "border-left-color",
+        "border-top-left-radius", "border-top-right-radius",
+        "border-bottom-right-radius", "border-bottom-left-radius",
+        "border-image", "border-image-source", "border-image-slice",
+        "border-image-width", "border-image-outset", "border-image-repeat",
+        "outline", "outline-color", "outline-style", "outline-width", "outline-offset",
+        "box-shadow", "backdrop-filter", "-webkit-backdrop-filter", "filter", "opacity",
+        "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+        "padding-inline", "padding-inline-start", "padding-inline-end",
+        "padding-block", "padding-block-start", "padding-block-end"
     };
 
-    // #p-logo / #mw-head-base 仅剥离 grid 与绝对定位（保留 width/height/top/background/filter）
-    private static readonly HashSet<string> BannerBlockedProperties = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> ShellLogoAllowedProperties = new(StringComparer.OrdinalIgnoreCase)
     {
-        "grid", "grid-template", "grid-template-columns", "grid-template-rows", "grid-template-areas",
-        "grid-column", "grid-column-start", "grid-column-end",
-        "grid-row", "grid-row-start", "grid-row-end",
-        "grid-area", "left", "right", "bottom"
+        "background", "background-color", "background-image", "background-position",
+        "background-position-x", "background-position-y", "background-size",
+        "background-repeat", "background-clip", "background-origin",
+        "filter", "opacity", "width", "height", "max-width", "max-height",
+        "text-decoration"
+    };
+
+    private static readonly HashSet<string> ShellHeadBaseAllowedProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "background", "background-color", "background-image", "background-position",
+        "background-position-x", "background-position-y", "background-size",
+        "background-repeat", "background-clip", "background-origin",
+        "filter", "opacity", "border", "border-top", "border-bottom", "box-shadow",
+        "top"
     };
 
     // 通用过时前缀与打印分页属性（所有规则都可直接清理）
@@ -699,14 +732,16 @@ public static class CssSanitizer
     {
         None,
         RootContainer,
-        LogoOrBanner
+        LogoSlot,
+        HeadBase
     }
 
     private static void ProcessStyleRule(CssNode rule, List<CssNode> output, SanitizeStats stats)
     {
         var normalSelectors = new List<string>();
         var rootSelectors = new List<string>();
-        var bannerSelectors = new List<string>();
+        var logoSelectors = new List<string>();
+        var headBaseSelectors = new List<string>();
         string? firstDropCat = null;
 
         foreach (string sel in rule.Selectors)
@@ -718,20 +753,25 @@ public static class CssSanitizer
                 continue;
             }
 
-            if (LogoOrBannerSelectorRegex.IsMatch(sel) && IsRootContainerSelector(sel))
-                bannerSelectors.Add(sel);
+            if (HeadBaseSelectorRegex.IsMatch(sel))
+                headBaseSelectors.Add(sel);
+            else if (LogoSlotSelectorRegex.IsMatch(sel))
+                logoSelectors.Add(sel);
             else if (IsRootContainerSelector(sel))
                 rootSelectors.Add(sel);
             else
                 normalSelectors.Add(sel);
         }
 
-        if (normalSelectors.Count == 0 && rootSelectors.Count == 0 && bannerSelectors.Count == 0)
+        if (normalSelectors.Count == 0 && rootSelectors.Count == 0 &&
+            logoSelectors.Count == 0 && headBaseSelectors.Count == 0)
         {
             stats.DroppedRules++;
             stats.AddDroppedCategory(firstDropCat ?? "黑名单规则");
             return;
         }
+
+        int emittedGroups = 0;
 
         // 1) 普通正文选择器：完整保留样式，仅清理过时属性与外链 URL
         if (normalSelectors.Count > 0)
@@ -739,6 +779,7 @@ public static class CssSanitizer
             var decls = CleanDeclarations(rule.Declarations, RootCleanMode.None, stats);
             if (decls.Count > 0)
             {
+                emittedGroups++;
                 stats.KeptRules++;
                 output.Add(new CssNode
                 {
@@ -747,36 +788,45 @@ public static class CssSanitizer
                     Declarations = decls
                 });
             }
-            else if (rootSelectors.Count == 0 && bannerSelectors.Count == 0)
-            {
-                stats.DroppedRules++;
-                stats.AddDroppedCategory("声明清空");
-            }
         }
 
-        // 2) Logo / 草皮装饰横幅选择器（#p-logo / #mw-head-base）：保留宽高与背景图，仅剥离 grid 与绝对定位
-        if (bannerSelectors.Count > 0)
+        // 2) #p-logo 及其 Logo 链接：仅放行视觉/宽高白名单，杜绝位移与定位干扰
+        if (logoSelectors.Count > 0)
         {
-            var decls = CleanDeclarations(rule.Declarations, RootCleanMode.LogoOrBanner, stats);
+            var decls = CleanDeclarations(rule.Declarations, RootCleanMode.LogoSlot, stats);
             stats.SanitizedRootRules++;
             if (decls.Count > 0)
             {
+                emittedGroups++;
                 stats.KeptRules++;
                 output.Add(new CssNode
                 {
                     Kind = NodeKind.StyleRule,
-                    Selectors = bannerSelectors,
+                    Selectors = logoSelectors,
                     Declarations = decls
                 });
             }
-            else if (normalSelectors.Count == 0 && rootSelectors.Count == 0)
+        }
+
+        // 3) #mw-head-base 顶边装饰槽位：仅放行背景/装饰白名单，拦截 margin-top:-5em / height:5em / display:none
+        if (headBaseSelectors.Count > 0)
+        {
+            var decls = CleanDeclarations(rule.Declarations, RootCleanMode.HeadBase, stats);
+            stats.SanitizedRootRules++;
+            if (decls.Count > 0)
             {
-                stats.DroppedRules++;
-                stats.AddDroppedCategory("根容器布局炸弹清空");
+                emittedGroups++;
+                stats.KeptRules++;
+                output.Add(new CssNode
+                {
+                    Kind = NodeKind.StyleRule,
+                    Selectors = headBaseSelectors,
+                    Declarations = decls
+                });
             }
         }
 
-        // 3) 根容器选择器（html/body/#content/.mw-body/#footer 等）：定点净化布局属性，保留 --* 变量
+        // 4) 静态外壳容器（html/body/#content/.mw-body/#footer 等）：仅放行视觉白名单与 --* 变量
         if (rootSelectors.Count > 0)
         {
             bool onlyPureRoot = rootSelectors.All(s => PureRootPseudoRegex.IsMatch(s));
@@ -787,6 +837,7 @@ public static class CssSanitizer
 
             if (decls.Count > 0)
             {
+                emittedGroups++;
                 stats.KeptRules++;
                 output.Add(new CssNode
                 {
@@ -795,11 +846,12 @@ public static class CssSanitizer
                     Declarations = decls
                 });
             }
-            else if (normalSelectors.Count == 0 && bannerSelectors.Count == 0)
-            {
-                stats.DroppedRules++;
-                stats.AddDroppedCategory("根容器布局炸弹清空");
-            }
+        }
+
+        if (emittedGroups == 0)
+        {
+            stats.DroppedRules++;
+            stats.AddDroppedCategory(normalSelectors.Count > 0 ? "声明清空" : "静态外壳非视觉属性清空");
         }
     }
 
@@ -820,34 +872,21 @@ public static class CssSanitizer
 
             bool isCustomProp = name.StartsWith("--", StringComparison.Ordinal);
 
-            if (cleanMode == RootCleanMode.RootContainer && !isCustomProp)
+            if (cleanMode != RootCleanMode.None && !isCustomProp)
             {
-                if (RootBlockedProperties.Contains(name))
+                bool allowed = cleanMode switch
+                {
+                    RootCleanMode.RootContainer => ShellContainerAllowedProperties.Contains(name),
+                    RootCleanMode.LogoSlot => ShellLogoAllowedProperties.Contains(name),
+                    RootCleanMode.HeadBase => ShellHeadBaseAllowedProperties.Contains(name) &&
+                        !(name == "top" && value.Contains("--wikigg-header", StringComparison.OrdinalIgnoreCase)),
+                    _ => true
+                };
+
+                if (!allowed)
                     continue;
 
-                if (name == "display" && IsBlockedRootDisplay(value))
-                    continue;
-
-                if (name == "position" && IsBlockedRootPosition(value))
-                    continue;
-
-                // 根容器上剥离 !important，避免压穿阅读壳保护层
-                value = ImportantRegex.Replace(value, string.Empty).Trim();
-                if (value.Length == 0)
-                    continue;
-            }
-            else if (cleanMode == RootCleanMode.LogoOrBanner && !isCustomProp)
-            {
-                if (BannerBlockedProperties.Contains(name))
-                    continue;
-
-                if (name == "position" && IsBlockedRootPosition(value))
-                    continue;
-
-                // #p-logo 上引用了 --wikigg-header-height 的 top 计算改为流式，直接忽略
-                if (name == "top" && value.Contains("--wikigg-header", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
+                // 静态外壳节点一律剥离 !important，确保无法击穿 base.css 外壳保护层
                 value = ImportantRegex.Replace(value, string.Empty).Trim();
                 if (value.Length == 0)
                     continue;
@@ -1049,18 +1088,6 @@ public static class CssSanitizer
 
     private static bool IsRootContainerSelector(string selector) =>
         RootContainerSelectorRegex.IsMatch(selector);
-
-    private static bool IsBlockedRootDisplay(string value)
-    {
-        string v = ImportantRegex.Replace(value, string.Empty).Trim().ToLowerInvariant();
-        return v is "grid" or "inline-grid" or "contents";
-    }
-
-    private static bool IsBlockedRootPosition(string value)
-    {
-        string v = ImportantRegex.Replace(value, string.Empty).Trim().ToLowerInvariant();
-        return v is "fixed" or "sticky" or "absolute";
-    }
 
     private static bool IsPrunableShellVar(string name)
     {

@@ -161,7 +161,7 @@ function initTabbers() {
 }
 
 function initTerrariaCompatWidgets() {
-    // 兼容泰拉瑞亚类 wiki.gg 的模式切换 Tab（.modesbox）与 .trw-toggleable
+    // 兼容泰拉瑞亚类 wiki.gg 的模式切换 Tab（.modesbox：经典/专家/大师 + Fargo 原版/永恒难度）
     document.querySelectorAll('.modesbox .modetabs .tab').forEach(tab => {
         if (tab.dataset.modeBound === 'true') return;
         tab.dataset.modeBound = 'true';
@@ -176,6 +176,30 @@ function initTerrariaCompatWidgets() {
             if (this.classList.contains('normal')) box.classList.add('c-normal');
             else if (this.classList.contains('expert')) box.classList.add('c-expert');
             else if (this.classList.contains('master')) box.classList.add('c-master');
+        });
+    });
+
+    document.querySelectorAll('.modesbox .emodetabs .tab').forEach(tab => {
+        if (tab.dataset.emodeBound === 'true') return;
+        tab.dataset.emodeBound = 'true';
+        tab.addEventListener('click', function () {
+            const siblings = this.parentElement?.children || [];
+            for (const sib of siblings) sib.classList.remove('current');
+            this.classList.add('current');
+
+            const box = this.closest('.modesbox');
+            if (!box) return;
+            box.classList.remove('c-vanilla', 'c-eternity');
+            if (this.classList.contains('eternity')) {
+                box.classList.add('c-eternity');
+                // 永恒难度下隐藏经典档，若当前停留在经典则自动切至专家/永恒档
+                if (box.classList.contains('c-normal')) {
+                    const expertTab = box.querySelector('.modetabs .tab.expert');
+                    if (expertTab) expertTab.click();
+                }
+            } else {
+                box.classList.add('c-vanilla');
+            }
         });
     });
 
