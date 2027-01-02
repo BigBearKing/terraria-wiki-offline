@@ -53,7 +53,6 @@ namespace Terraria_Wiki
             // 必须在 base.OnCreate 之后调用 —— 那时 Application.Current / DI 才就绪。
             AndroidFilePicker.HandleExternalViewIntent(Intent, this);
             Window.SetSoftInputMode(SoftInput.AdjustNothing);
-            AndroidX.Core.View.WindowCompat.SetDecorFitsSystemWindows(Window, false);
             WindowCompat.SetDecorFitsSystemWindows(Window, false);
             if (Build.VERSION.SdkInt >= BuildVersionCodes.P) // Android 9.0+
             {
@@ -214,10 +213,5 @@ namespace Terraria_Wiki
                 HandleBackNavigation();
             }
         }
-
-
-
-
-
     }
 }
