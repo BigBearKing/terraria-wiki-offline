@@ -33,7 +33,7 @@
         padding: 16px 24px 40px;
     }
 
-    /* 2. 顶部站点 Logo 槽位：流式居中（脱离原站 position: absolute / transform 位移） */
+    /* 2. 顶部站点 Logo 槽位：流式居中 + 等比缩放（脱离原站 absolute / transform 与侧边栏 100% auto 拉伸） */
     #p-logo {
         position: static;
         transform: none;
@@ -43,11 +43,19 @@
         width: 100%;
         height: auto;
         min-height: var(--layout-logo-height, 0px);
+        max-height: var(--layout-logo-height, 160px);
+        background-size: contain;
+        background-position: center center;
+        background-repeat: no-repeat;
         margin: 0 auto 12px;
     }
 
     #p-logo .mw-wiki-logo {
         display: block;
+        max-width: 100%;
+        background-size: contain;
+        background-position: center center;
+        background-repeat: no-repeat;
     }
 
     /* 3. 卡片顶边装饰条（清除 Vector Legacy 默认 margin-top:-5em/margin-left:10em；无站点变量时高度为 0 自动隐形） */

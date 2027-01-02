@@ -170,9 +170,7 @@ public static class CssSanitizer
 
     private static readonly HashSet<string> ShellLogoAllowedProperties = new(StringComparer.OrdinalIgnoreCase)
     {
-        "background", "background-color", "background-image", "background-position",
-        "background-position-x", "background-position-y", "background-size",
-        "background-repeat", "background-clip", "background-origin",
+        "background", "background-color", "background-image",
         "filter", "opacity", "width", "height", "max-width", "max-height",
         "text-decoration"
     };

@@ -161,45 +161,48 @@ function initTabbers() {
 }
 
 function initTerrariaCompatWidgets() {
-    // 兼容泰拉瑞亚类 wiki.gg 的模式切换 Tab（.modesbox：经典/专家/大师 + Fargo 原版/永恒难度）
-    document.querySelectorAll('.modesbox .modetabs .tab').forEach(tab => {
-        if (tab.dataset.modeBound === 'true') return;
-        tab.dataset.modeBound = 'true';
-        tab.addEventListener('click', function () {
-            const siblings = this.parentElement?.children || [];
-            for (const sib of siblings) sib.classList.remove('current');
-            this.classList.add('current');
+    // 数据驱动的通用模式切换器（零硬编码标签栏名与难度名）：
+    // 自动按父容器对 .modesbox 内的 .tab 分组，根据按钮自身的语义类名动态切换父容器的 c-<mode> 类，
+    // 并在切组后若其他分组的当前激活项被站点 CSS 隐藏，自动切到该组首个可见项。
+    const ignoredTabClasses = new Set(['tab', 'current', 'active', 'selected']);
+    const getTabKeys = (tab) =>
+        Array.from(tab.classList).filter(c => !ignoredTabClasses.has(c) && !c.startsWith('m-'));
 
-            const box = this.closest('.modesbox');
-            if (!box) return;
-            box.classList.remove('c-normal', 'c-expert', 'c-master');
-            if (this.classList.contains('normal')) box.classList.add('c-normal');
-            else if (this.classList.contains('expert')) box.classList.add('c-expert');
-            else if (this.classList.contains('master')) box.classList.add('c-master');
+    document.querySelectorAll('.modesbox').forEach(box => {
+        if (box.dataset.modesboxBound === 'true') return;
+        box.dataset.modesboxBound = 'true';
+
+        const groups = new Map();
+        box.querySelectorAll('.tab').forEach(tab => {
+            const group = tab.parentElement;
+            if (!group) return;
+            if (!groups.has(group)) groups.set(group, []);
+            groups.get(group).push(tab);
         });
-    });
 
-    document.querySelectorAll('.modesbox .emodetabs .tab').forEach(tab => {
-        if (tab.dataset.emodeBound === 'true') return;
-        tab.dataset.emodeBound = 'true';
-        tab.addEventListener('click', function () {
-            const siblings = this.parentElement?.children || [];
-            for (const sib of siblings) sib.classList.remove('current');
-            this.classList.add('current');
+        groups.forEach((groupTabs, group) => {
+            const groupKeys = new Set();
+            groupTabs.forEach(t => getTabKeys(t).forEach(k => groupKeys.add(k)));
+            if (groupKeys.size === 0) return;
 
-            const box = this.closest('.modesbox');
-            if (!box) return;
-            box.classList.remove('c-vanilla', 'c-eternity');
-            if (this.classList.contains('eternity')) {
-                box.classList.add('c-eternity');
-                // 永恒难度下隐藏经典档，若当前停留在经典则自动切至专家/永恒档
-                if (box.classList.contains('c-normal')) {
-                    const expertTab = box.querySelector('.modetabs .tab.expert');
-                    if (expertTab) expertTab.click();
-                }
-            } else {
-                box.classList.add('c-vanilla');
-            }
+            groupTabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    groupTabs.forEach(sib => sib.classList.remove('current'));
+                    tab.classList.add('current');
+
+                    groupKeys.forEach(k => box.classList.remove(`c-${k}`));
+                    getTabKeys(tab).forEach(k => box.classList.add(`c-${k}`));
+
+                    groups.forEach((otherTabs, otherGroup) => {
+                        if (otherGroup === group) return;
+                        const active = otherTabs.find(t => t.classList.contains('current'));
+                        if (active && window.getComputedStyle(active).display === 'none') {
+                            const firstVisible = otherTabs.find(t => window.getComputedStyle(t).display !== 'none');
+                            if (firstVisible) firstVisible.click();
+                        }
+                    });
+                });
+            });
         });
     });
 
